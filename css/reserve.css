@@ -1,0 +1,264 @@
+.app.reserve-mode { grid-template-columns: 270px minmax(0, 1fr); background: #f5f9ff; }
+.app.reserve-mode .middle { display: none; }
+.app.reserve-mode .main { grid-column: 2; padding: 22px 26px; background: transparent; overflow-x: hidden; }
+.reserve-page { max-width: 1400px; margin: 0 auto; font-size: 16px; color: #243a52; }
+.reserve-page h1 { font-size: 28px; margin: 0 0 4px; }
+.reserve-page h2, .reserve-dialog h2 { font-size: 21px; margin: 0 0 12px; }
+.reserve-page p { line-height: 1.6; }
+.reserve-page-heading p { margin: 0; color: #60758c; font-size: 14px; }
+.reserve-page header, .reserve-dialog header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.reserve-card { background: white; border: 1px solid #dce7f3; border-radius: 16px; padding: 20px; margin-top: 16px; box-shadow: 0 4px 20px #34609a05; }
+.reserve-page label, .reserve-dialog label { display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.reserve-page input, .reserve-page select, .reserve-page textarea, .reserve-dialog input, .reserve-dialog select, .reserve-dialog textarea { font: inherit; color: #243a52; border: 1px solid #cbdbea; background: #fff; padding: 11px 12px; border-radius: 9px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.reserve-page :is(input, textarea, select, button, summary):focus-visible, .reserve-dialog :is(input, textarea, select, button):focus-visible { outline: 2px solid #5799ed; outline-offset: 3px; }
+.reserve-page .btn, .reserve-dialog .btn { font-size: 15px; padding: 10px 15px; height: auto; white-space: normal; }
+.reserve-page .btn:disabled, .reserve-dialog .btn:disabled { opacity: .45; cursor: not-allowed; }
+.reserve-search-card { border-color: #bbd5f3; background: linear-gradient(110deg, #f3f8ff, #fff); }
+.reserve-search { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; max-width: 920px; }
+.reserve-search label:first-child { flex: 1; min-width: 230px; }
+.reserve-search input { font-size: 20px; padding: 13px 15px; border-color: #aac8ea; }
+.reserve-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.reserve-selected-bar { margin-top: 14px; display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 14px; color: #60758c; }
+.reserve-selected-bar strong { color: #243a52; margin-left: 6px; }
+.reserve-results-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid #dce7f3; padding-top: 12px; font-size: 14px; }
+.reserve-results-head label { flex-direction: row; align-items: center; }
+.reserve-results-head select { padding: 7px 10px; }
+.reserve-results { max-height: 270px; overflow-y: auto; margin-top: 10px; }
+.reserve-result { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(120px, 1fr) minmax(110px, .75fr); width: 100%; text-align: left; align-items: center; gap: 16px; border: 0; border-bottom: 1px solid #e5edf5; background: #fff; color: #243a52; padding: 13px 16px; cursor: pointer; font: inherit; }
+.reserve-result:hover { background: #edf5ff; }
+.reserve-result-customer, .reserve-result-balance { display: flex; flex-direction: column; gap: 4px; }
+.reserve-result strong { font-size: 17px; overflow-wrap: anywhere; }
+.reserve-result small { color: #60758c; font-size: 14px; font-weight: normal; }
+.reserve-state { display: inline-flex; padding: 4px 9px; border-radius: 7px; font-size: 14px; background: #eaf3ff; color: #285e9e; white-space: nowrap; margin: 2px 4px 2px 0; }
+.reserve-state-unopened { background: #f0f3f7; color: #637084; }
+.reserve-state-settled { background: #e9f5ef; color: #26714b; }
+.reserve-state-paused { background: #fff0e3; color: #8e5420; }
+.reserve-empty { text-align: center; color: #60758c; padding: 28px 16px; }
+.reserve-empty h2 { font-size: 18px; color: #3d5673; }
+.reserve-account-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reserve-account-title h2 { font-size: 24px; margin: 0 8px 0 0; }
+.reserve-account-note { margin: 6px 0 0; color: #526a84; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reserve-account-funds { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.55fr); gap: 20px; margin-top: 18px; align-items: stretch; }
+.reserve-balance { background: #eaf3ff; border: 1px solid #d2e4fc; color: #1655a4; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.reserve-balance > span { font-size: 15px; }
+.reserve-balance > strong { font-size: clamp(36px, 3.5vw, 48px); line-height: 1.15; letter-spacing: -.6px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.reserve-balance small { font-size: 16px; font-weight: normal; letter-spacing: 0; }
+.reserve-balance p { margin: 0; font-size: 14px; color: #54769f; }
+.reserve-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.reserve-summary article { border-bottom: 1px solid #e8eef5; padding: 8px 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+.reserve-summary article > span { font-size: 14px; color: #60758c; }
+.reserve-summary strong { font-size: 23px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.reserve-summary small { font-size: 14px; font-weight: normal; }
+.reserve-account-meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; color: #60758c; font-size: 14px; }
+.reserve-operations { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.reserve-operations .btn { min-height: 52px; width: 100%; border-radius: 12px; font-size: 16px; margin: 0; }
+.reserve-filter, .reserve-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.reserve-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px 14px; padding: 14px; background: #f7faff; border-radius: 10px; }
+.reserve-filter input, .reserve-filter select { padding: 9px 10px; font-size: 14px; width: 100%; }
+.reserve-filter label { font-size: 14px; gap: 5px; }
+.reserve-filter-actions { display: flex; gap: 8px; }
+.reserve-history header h2 { margin-bottom: 4px; }
+.reserve-history header p { margin: 0 0 14px; }
+.reserve-history-list { border: 1px solid #e1eaf5; border-radius: 10px; overflow: hidden; }
+.reserve-entry-columns { display: grid; grid-template-columns: 105px minmax(95px, .85fr) minmax(120px, 1.4fr) minmax(110px, 1fr) minmax(100px, 1fr) 85px; gap: 12px; padding: 13px 14px; font-size: 14px; align-items: center; }
+.reserve-history-list > .reserve-entry-columns { background: #f0f5fc; color: #536d8b; }
+.reserve-entry + .reserve-entry { border-top: 1px solid #e5edf5; }
+.reserve-entry > summary { cursor: pointer; list-style: none; line-height: 1.5; }
+.reserve-entry > summary::-webkit-details-marker { display: none; }
+.reserve-entry > summary:hover, .reserve-entry[open] > summary { background: #f4f8fe; }
+.reserve-entry-columns > * { min-width: 0; overflow-wrap: anywhere; }
+.reserve-entry-columns strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.reserve-entry-columns small { display: block; font-size: 13px; color: #60758c; margin-top: 4px; }
+.reserve-entry .reserve-expand-hint { font-size: 12px; color: #356ea9; }
+.reserve-entry[open] .reserve-expand-hint { font-size: 0; }
+.reserve-entry[open] .reserve-expand-hint::after { content: '收起详情'; font-size: 12px; }
+.reserve-entry-detail { padding: 16px 18px; background: #f9fbfe; border-top: 1px solid #e5edf5; }
+.reserve-entry-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 18px; }
+.reserve-entry-facts > div { min-width: 0; }
+.reserve-entry-facts dt { color: #60758c; font-size: 13px; margin-bottom: 4px; }
+.reserve-entry-facts dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.reserve-empty-records { padding: 20px; text-align: center; color: #60758c; }
+.reserve-positive { color: #16804b; font-weight: 600; }
+.reserve-negative, .reserve-error { color: #bd3443; font-weight: 600; }
+.reserve-muted { color: #60758c; font-size: 14px; overflow-wrap: anywhere; }
+.reserve-page textarea, .reserve-dialog textarea { width: 100%; line-height: 1.8; resize: vertical; }
+.reserve-page textarea { margin: 10px 0 16px; }
+.reserve-dialog { border: 1px solid #dce7f3; border-radius: 20px; padding: 25px; width: 740px; max-width: calc(100vw - 32px); max-height: 88vh; overflow: auto; color: #243a52; font-size: 16px; box-sizing: border-box; }
+.reserve-dialog::backdrop { background: #18385466; }
+.reserve-form-body { display: grid; gap: 17px; }
+.reserve-dialog fieldset { border: 1px solid #dce7f3; border-radius: 12px; padding: 16px; margin: 0 0 15px; }
+.reserve-dialog fieldset label { margin: 10px 0; }
+.reserve-dialog footer { display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px; }
+.reserve-confirm { padding: 15px; border-radius: 12px; background: #eaf3ff; line-height: 1.8; }
+.reserve-dialog dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
+.reserve-dialog dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.reserve-dialog .reserve-entry-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reserve-maintenance { padding: 0; }
+.reserve-maintenance > summary { cursor: pointer; padding: 17px 20px; color: #3d5673; }
+.reserve-maintenance > summary > span { font-size: 16px; font-weight: 600; }
+.reserve-maintenance > summary > small { margin-left: 14px; color: #60758c; font-size: 14px; }
+.reserve-maintenance-body { border-top: 1px solid #e5edf5; padding: 18px 20px; }
+@media (max-width: 1150px) { .reserve-account-funds { grid-template-columns: minmax(220px, 1fr) minmax(230px, 1.2fr); gap: 12px; } .reserve-entry-columns { grid-template-columns: 88px minmax(70px, .8fr) minmax(85px, 1.2fr) minmax(85px, 1fr) minmax(85px, 1fr) 64px; gap: 8px; padding: 12px 9px; font-size: 13px; } .reserve-entry-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .app.reserve-mode { grid-template-columns: 220px minmax(0, 1fr); } .app.reserve-mode .main { padding: 18px; } .reserve-account-funds { grid-template-columns: 1fr; } .reserve-balance > strong { font-size: 40px; } .reserve-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reserve-operations { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reserve-history-list > .reserve-entry-columns { display: none; } .reserve-entry > summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 15px; } .reserve-entry > summary [data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: #60758c; font-weight: normal; margin-bottom: 3px; } }
+@media (max-width: 640px) { .app.reserve-mode { display: flex; flex-direction: column; height: auto; min-height: 100vh; } .app.reserve-mode .sidebar { width: auto; position: static; max-height: 260px; overflow: auto; } .app.reserve-mode .main { padding: 12px; overflow: visible; } .reserve-card { padding: 16px; } .reserve-summary strong { font-size: 21px; } .reserve-grid, .reserve-filter { grid-template-columns: 1fr; } .reserve-result { grid-template-columns: 1fr 1fr; gap: 8px; } .reserve-result > span:last-child { grid-column: 1 / -1; } .reserve-results-head { align-items: flex-start; flex-direction: column; } .reserve-entry-facts, .reserve-dialog .reserve-entry-facts { grid-template-columns: 1fr; } .reserve-maintenance { padding: 0; } .reserve-maintenance > summary > small { display: block; margin: 6px 0 0; } }
+
+/* Compact desktop workbench: keep the balance, actions and recent history together. */
+.app.reserve-mode .main { padding: 16px 20px; }
+.reserve-page { font-size: 15px; }
+.reserve-page .reserve-card { padding: 12px 16px; margin-top: 10px; border-radius: 12px; box-shadow: none; }
+.reserve-search-strip { margin: 0; }
+.reserve-search { max-width: none; flex-wrap: nowrap; align-items: center; gap: 8px; height: 46px; }
+.reserve-search > input { flex: 1; width: 0; min-width: 170px; height: 46px; font-size: 16px; padding: 10px 12px; }
+.reserve-search .btn { height: 46px; flex-shrink: 0; padding: 8px 12px; white-space: nowrap; font-size: 14px; }
+.reserve-empty { text-align: left; padding: 12px 0; margin: 0; font-size: 14px; }
+.reserve-account-compact-title { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.reserve-state { font-size: 12px; padding: 2px 7px; }
+.reserve-account-funds { grid-template-columns: minmax(210px, .9fr) minmax(390px, 2fr); gap: 18px; margin-top: 6px; }
+.reserve-balance { border: 0; padding: 6px 0; gap: 4px; background: none; }
+.reserve-balance > strong { font-size: 36px; }
+.reserve-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: center; }
+.reserve-summary article { padding: 4px 0 4px 12px; gap: 6px; border: 0; border-left: 1px solid #e1eaf5; }
+.reserve-summary article > span { font-size: 13px; }
+.reserve-summary article > strong { font-size: 18px; }
+.reserve-operations { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 10px 0; }
+.reserve-page .reserve-operations .btn { height: 46px; min-height: 46px; padding: 9px 12px; font-size: 15px; border-radius: 8px; box-sizing: border-box; }
+.reserve-history header { align-items: center; }
+.reserve-history header h2 { font-size: 17px; margin: 0; }
+.reserve-history header p { font-size: 12px; margin: 4px 0 6px; }
+.reserve-filter-panel > summary { cursor: pointer; font-size: 13px; color: #356ea9; padding: 4px 0 8px; }
+.reserve-filter { margin: 0 0 8px; padding: 9px; }
+.reserve-history-list { max-height: clamp(190px, 34vh, 350px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.reserve-entry-columns { grid-template-columns: 100px minmax(95px, .9fr) minmax(120px, 1.5fr) minmax(105px, 1fr) minmax(105px, 1fr); gap: 10px; padding: 8px 10px; font-size: 14px; }
+.reserve-history-list > .reserve-entry-columns { position: sticky; top: 0; z-index: 1; font-size: 12px; }
+.reserve-entry-columns strong { font-size: 15px; }
+.reserve-entry-columns small { margin-top: 0; font-size: 12px; }
+.reserve-entry-detail { padding: 12px; }
+.reserve-entry-facts { gap: 10px 16px; }
+.reserve-history > .reserve-muted { margin: 6px 0 0; font-size: 12px; }
+.reserve-page .reserve-maintenance, .reserve-page .reserve-receipt-panel { padding: 0; }
+.reserve-maintenance > summary, .reserve-receipt-panel > summary { padding: 11px 16px; cursor: pointer; font-size: 14px; }
+.reserve-maintenance > summary > span { font-size: 14px; }
+.reserve-maintenance > summary > small { font-size: 12px; }
+.reserve-maintenance-body { padding: 12px 16px; }
+.reserve-test-banner { background: #fff4db; border: 1px solid #e8c778; border-radius: 8px; color: #755215; padding: 9px 12px; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+@media (max-width: 1050px) { .reserve-account-funds { grid-template-columns: 190px minmax(0, 1fr); } .reserve-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .reserve-summary article > strong { font-size: 16px; } .reserve-entry-columns { grid-template-columns: 85px minmax(70px, .9fr) minmax(80px, 1.3fr) minmax(80px, 1fr) minmax(80px, 1fr); gap: 7px; font-size: 13px; } }
+@media (max-width: 900px) { .reserve-history-list > .reserve-entry-columns { display: grid; } .reserve-entry > summary [data-label]::before { display: none; } .reserve-search .btn { font-size: 12px; padding: 8px; } }
+@media (max-width: 720px) { .reserve-search { height: auto; flex-wrap: wrap; } .reserve-search > input { flex-basis: 70%; } .reserve-account-funds { grid-template-columns: 1fr; gap: 6px; } .reserve-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reserve-operations { gap: 6px; } .reserve-page .reserve-operations .btn { padding: 6px; font-size: 13px; } .reserve-entry > summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reserve-history-list > .reserve-entry-columns { display: none; } .reserve-entry > summary [data-label]::before { display: block; } }
+
+/* Fourth pass: recent-code shortcuts, a dedicated receipt workspace and recoverable history. */
+.reserve-recents { display: flex; flex-wrap: nowrap; align-items: center; gap: 7px; height: 34px; min-width: 0; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: thin; margin: 6px 0 2px; }
+.reserve-recent-tag { flex: 0 0 auto; display: inline-flex; align-items: center; border: 1px solid #d5e1ee; border-radius: 6px; background: #fff; height: 27px; }
+.reserve-recent-tag button { background: transparent; border: 0; font: inherit; font-size: 13px; color: #3c5673; padding: 4px 8px; cursor: pointer; line-height: 18px; }
+.reserve-recent-tag .reserve-recent-remove { padding: 3px 7px 3px 2px; color: #6c8096; }
+.reserve-recent-tag.is-current { background: #e8f5ec; border-color: #a9d8b8; }
+.reserve-recent-tag.is-current button { color: #24663c; }
+.reserve-recents > .reserve-muted { font-size: 12px; }
+.reserve-welcome { padding: 20px 4px 18px; }
+.reserve-welcome h2 { font-size: 21px; margin: 0 0 8px; }
+.reserve-welcome p { margin: 0; color: #60758c; }
+.reserve-operations { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.reserve-operations [data-reserve-action="open-receipts"] { border-color: #a7c9ef; background: #edf5ff; color: #215e9f; font-weight: 600; }
+.reserve-operation-icon { font-size: 14px; margin-right: 7px; }
+.reserve-history-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; border-top: 1px solid #e5edf5; }
+.reserve-row-actions { display: flex; gap: 4px; align-items: flex-start; justify-content: flex-end; padding: 8px 6px 6px 0; }
+.reserve-row-actions .btn { padding: 5px 7px; font-size: 12px; min-height: 30px; white-space: nowrap; }
+.reserve-row-actions [data-reserve-action="delete-history"] { color: #a63e48; }
+.reserve-history-list > .reserve-entry-columns { grid-template-columns: 95px minmax(80px, .8fr) minmax(100px, 1.4fr) minmax(100px, 1fr) minmax(95px, 1fr) 190px; }
+.reserve-entry > .reserve-entry-columns { grid-template-columns: 95px minmax(80px, .8fr) minmax(100px, 1.4fr) minmax(100px, 1fr) minmax(95px, 1fr); }
+.reserve-row-operations-heading { text-align: right; }
+.reserve-page .reserve-guide { padding: 0; }
+.reserve-guide > summary { cursor: pointer; font-size: 15px; font-weight: 600; padding: 12px 16px; color: #3d5673; }
+.reserve-guide ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px 30px; margin: 0; padding: 6px 24px 14px 36px; }
+.reserve-guide li { line-height: 1.7; font-size: 14px; color: #526a84; }
+.reserve-guide b { color: #28435f; }
+.reserve-guide > p { margin: 0; padding: 10px 16px; background: #f6f9fd; font-size: 13px; color: #60758c; border-top: 1px solid #e5edf5; }
+.reserve-receipt-workspace { margin-top: 12px; }
+.reserve-receipt-workspace > header { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.reserve-receipt-workspace h2 { margin: 0; }
+.reserve-receipt-workspace header p { margin: 6px 0; }
+.reserve-receipt-workspace .reserve-maintenance-body > label { margin-bottom: 12px; }
+.reserve-trash-item { padding: 14px 0; border-top: 1px solid #e3ebf4; }
+.reserve-trash-item p { font-size: 14px; line-height: 1.6; }
+.reserve-dialog { padding: 20px; }
+.reserve-dialog .reserve-form-body { gap: 12px; }
+.reserve-dialog .reserve-form-body > p { margin: 4px 0; line-height: 1.6; }
+.reserve-dialog label { gap: 6px; }
+.reserve-dialog input, .reserve-dialog select, .reserve-dialog textarea { padding: 9px 11px; }
+.reserve-dialog textarea { line-height: 1.5; }
+.reserve-balance > strong { font-size: clamp(28px, 2.8vw, 36px); white-space: nowrap; overflow-wrap: normal; }
+@media(max-width:1200px) { .reserve-history-row { grid-template-columns:minmax(0,1fr) 166px; } .reserve-row-actions .btn { padding:5px;font-size:11px; } .reserve-entry > .reserve-entry-columns { grid-template-columns:80px minmax(60px,.9fr) minmax(75px,1.2fr) minmax(80px,1fr) minmax(80px,1fr);gap:6px;font-size:12px; } .reserve-history-list > .reserve-entry-columns { grid-template-columns:80px minmax(60px,.9fr) minmax(75px,1.2fr) minmax(80px,1fr) minmax(80px,1fr) 156px;gap:6px; } .reserve-history-row .reserve-entry-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:900px) { .reserve-guide ol { grid-template-columns:repeat(2,minmax(0,1fr)); } .reserve-history-list > .reserve-entry-columns { display:none; } .reserve-history-row { grid-template-columns:minmax(0,1fr); } .reserve-row-actions { padding:0 10px 8px; justify-content:flex-start; } .reserve-entry > .reserve-entry-columns { grid-template-columns:repeat(3,minmax(0,1fr)); } .reserve-entry > summary [data-label]::before { display:block; } }
+@media(max-width:640px) { .reserve-operations { grid-template-columns:repeat(3,minmax(0,1fr)); } .reserve-guide ol { grid-template-columns:1fr; } .reserve-recents { width:100%; } }
+
+/* Fifth pass: compact entry forms; the calendar uses its own top layer. */
+.reserve-dialog { width: 740px; padding: 22px; max-height: calc(100dvh - 32px); }
+.reserve-dialog header { align-items: center; margin-bottom: 14px; }
+.reserve-dialog header h2 { margin: 0; font-size: 20px; }
+.reserve-dialog .btn { min-height: 38px; padding: 7px 14px; }
+.reserve-compact-dialog .reserve-form-body { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px 14px; }
+.reserve-compact-dialog .reserve-span-full, .reserve-compact-dialog .reserve-form-body > p { grid-column: 1 / -1; }
+.reserve-dialog input, .reserve-dialog select { height: 38px; width: 100%; padding: 7px 10px; font-size: 15px; }
+.reserve-dialog textarea { min-height: 38px; padding: 7px 10px; font-size: 15px; }
+.reserve-dialog label { min-width: 0; font-size: 14px; gap: 6px; }
+.reserve-dialog .reserve-error:empty { display: none; }
+.reserve-dialog footer { margin-top: 14px; gap: 10px; }
+.reserve-dialog .reserve-confirm { padding: 10px 12px; margin: 0; font-size: 14px; line-height: 1.6; }
+.reserve-dialog [data-reserve-price-hint] { order: 0; font-size: 12px; margin: 0; }
+.reserve-dialog .reserve-order-info { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; padding:10px; background:#f4f7fc; border-radius:8px; font-size:14px; }
+.reserve-refund-tools { font-size: 13px; }
+.reserve-refund-tools summary { cursor: pointer; color: #6e5caa; padding: 2px 0; }
+.reserve-refund-tools[open] { display: grid; gap: 10px; }
+.reserve-refund-tools .reserve-grid { margin: 10px 0; gap: 14px; }
+.reserve-refund-tools label { margin-top: 8px; }
+input[data-reserve-date] { cursor: pointer; }
+.reserve-calendar { position: fixed; margin: 0; width: 300px; max-width: calc(100vw - 16px); padding: 12px; border: 1px solid #d9d1ec; border-radius: 12px; color: #343047; background: #fff; box-shadow: 0 12px 36px #30234130; box-sizing: border-box; }
+.reserve-calendar::backdrop { background: transparent; }
+.reserve-calendar header { display: grid; grid-template-columns: 30px 1fr 1fr 30px; gap: 5px; }
+.reserve-calendar button, .reserve-calendar select { height: 32px; border: 1px solid #e4deee; border-radius: 6px; background: #fff; color: #433657; font: inherit; font-size: 14px; cursor:pointer; }
+.reserve-calendar-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 3px; margin-top: 8px; }
+.reserve-calendar-grid > span { text-align:center; font-size:12px; line-height:28px; color:#80758e; }
+.reserve-calendar-grid button { border-color:transparent; }
+.reserve-calendar button:hover, .reserve-calendar button[aria-current] { background:#eee7fa; color:#6942a4; }
+.reserve-calendar footer { display:flex; justify-content:space-between; margin-top:8px; }
+.reserve-calendar footer button { padding:0 14px; }
+.reserve-receipt-selectors { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px; }
+.reserve-receipt-selectors select { height:38px; padding:6px 10px; width:100%; }
+.reserve-receipt-workspace .reserve-maintenance-body > p { margin:8px 0; font-size:13px; }
+.reserve-receipt-workspace [data-reserve-receipt] { min-height:42px; max-height:52vh; overflow-y:auto; padding:10px 12px; font-size:14px; line-height:1.6; }
+.reserve-receipt-workspace .reserve-actions { margin-top:10px; }
+@media(max-width:600px) { .reserve-dialog { padding:20px; } .reserve-compact-dialog .reserve-form-body, .reserve-receipt-selectors { grid-template-columns:1fr; } }
+
+.reserve-dialog [data-reserve-price-hint]:empty { display:none; }
+
+.reserve-compact-dialog:has([name="clientCode"]) .reserve-form-body > label:has([name="note"]) { grid-column:auto; }
+
+.reserve-calendar { max-height:calc(100dvh - 16px); overflow:auto; }
+
+/* Sixth pass: daily work first, maintenance and receipts stay in dialogs. */
+.reserve-summary { grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+.reserve-summary article { padding-left:10px; }
+.reserve-summary article > span { font-size:12px; white-space:nowrap; }
+.reserve-summary article > strong { font-size:16px; }
+.reserve-account-funds { grid-template-columns:230px minmax(0,1fr); gap:12px; }
+.reserve-account-compact-title > .btn { margin-left:auto; font-size:12px; padding:5px 9px; min-height:30px; }
+.reserve-guide ol { display:block; margin:0; padding:0 18px 6px; list-style:none; counter-reset:reserve-scene; }
+.reserve-guide li { display:grid; grid-template-columns:28px 185px minmax(0,1fr); align-items:center; gap:12px; padding:16px 0; border-top:1px solid #e9edf4; line-height:1.6; font-size:14px; counter-increment:reserve-scene; }
+.reserve-guide li::before { content:counter(reserve-scene,decimal-leading-zero); color:#9189a4; font-size:13px; }
+.reserve-guide li > span { color:#62718a; }
+.reserve-guide > summary { font-size:16px; padding:13px 18px; }
+.reserve-guide:not([open]) { background:transparent; border-color:transparent; box-shadow:none; margin-top:6px; }
+.reserve-guide:not([open]) > summary { font-size:13px; padding:7px 0; color:#756b88; }
+.reserve-page .reserve-maintenance-launcher { position:fixed; right:20px; bottom:20px; height:34px; min-height:34px; padding:5px 12px; border:1px solid #d5d8df; border-radius:7px; background:#fcfcfd; color:#73717b; font-size:12px; z-index:5; box-shadow:0 2px 6px #24324a0a; }
+.reserve-maintenance-groups { display:grid; gap:16px; }
+.reserve-maintenance-groups h3 { font-size:14px; color:#70617e; margin:0 0 9px; }
+.reserve-maintenance-groups > section + section { border-top:1px solid #ece8f1; padding-top:14px; }
+.reserve-maintenance-groups p { font-size:12px; margin:8px 0 0; }
+.reserve-source-notice { font-size:13px; color:#79613e; background:#fff9ed; border-radius:7px; padding:8px 10px; margin:0; }
+.reserve-source-notice:empty { display:none; }
+.reserve-dialog:has([data-reserve-receipt]) .reserve-form-body { display:grid; gap:12px; }
+.reserve-dialog:has([data-reserve-receipt]) footer { display:none; }
+.reserve-dialog [data-reserve-receipt] { min-height:42px; max-height:52vh; overflow-y:auto; font-size:15px; line-height:1.6; resize:vertical; }
+.reserve-dialog [data-reserve-copy-status] { margin:0; font-size:13px; }
+.reserve-dialog [data-reserve-copy-status]:empty { display:none; }
+@media(max-width:1100px) { .reserve-account-funds { grid-template-columns:210px minmax(0,1fr); } .reserve-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } .reserve-guide li { grid-template-columns:26px 160px minmax(0,1fr); gap:8px; padding:12px 0; } }
+@media(max-width:720px) { .reserve-account-funds { grid-template-columns:1fr; } .reserve-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .reserve-guide li { grid-template-columns:24px minmax(0,1fr); gap:4px 8px; } .reserve-guide li > span { grid-column:2; } .reserve-page .reserve-maintenance-launcher { bottom:12px; right:12px; } }

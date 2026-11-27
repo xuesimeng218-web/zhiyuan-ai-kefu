@@ -9,6 +9,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>智源客服知识库</title>
     <link rel="stylesheet" href="css/style.css?v=20260927-1" />
+    <link rel="stylesheet" href="css/reserve.css?v=20261127-6" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#f8faff" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -26,6 +27,8 @@
               🏠 首页</button
             ><button class="navbtn" data-mode="ledger" onclick="openLedgerWorkbench()">
               🧾 记账台</button
+            ><button class="navbtn" data-mode="reserve" onclick="openCustomerReserve()">
+              客户备用金</button
             ><button class="navbtn" data-mode="fav" onclick="showFavs()">
               ⭐ 收藏 <em id="favCount">0</em></button
             ><button class="navbtn" data-mode="recent" onclick="showRecent()">
@@ -102,7 +105,13 @@
     <script src="js/ledger.js?v=20260911-3"></script>
     <script src="js/recharge-codes.js?v=20260905-1"></script>
     <script src="js/gmail-accounts.js?v=20260922-1"></script>
-    <script src="js/script.js?v=20260927-2"></script>
+    <script src="js/reserve-core.js?v=20261127-6"></script>
+    <script src="js/reserve-receipt.js?v=20261127-6"></script>
+    <script src="js/reserve-test-data.js?v=20261126-4"></script>
+    <script src="js/reserve-history.js?v=20261127-2"></script>
+    <script src="js/reserve-calendar.js?v=20261127-6"></script>
+    <script src="js/reserve.js?v=20261127-6"></script>
+    <script src="js/script.js?v=20261126-1"></script>
   </body>
 
 </html>

@@ -7601,7 +7601,7 @@ const KEY = "zy_kb_system_v2",
             : "";
         return {
           version: 1,
-          page: ["home", "fav", "recent", "group", "gallery", "customer-codes", "mail-accounts", "ledger"].includes(mode)
+          page: ["home", "fav", "recent", "group", "gallery", "customer-codes", "mail-accounts", "ledger", "reserve"].includes(mode)
             ? mode
             : "home",
           categoryId,
@@ -7639,7 +7639,7 @@ const KEY = "zy_kb_system_v2",
             typeof parsed !== "object" ||
             Array.isArray(parsed) ||
             parsed.version !== 1 ||
-            !["home", "fav", "recent", "group", "gallery", "customer-codes", "mail-accounts", "ledger"].includes(
+            !["home", "fav", "recent", "group", "gallery", "customer-codes", "mail-accounts", "ledger", "reserve"].includes(
               parsed.page,
             )
           ) {
@@ -7735,6 +7735,8 @@ const KEY = "zy_kb_system_v2",
             showCustomerCodeManager();
           } else if (state.page === "ledger") {
             openLedgerWorkbench();
+          } else if (state.page === "reserve") {
+            openCustomerReserve();
           } else if (state.page === "mail-accounts") {
             renderMailAccountManager();
           } else if (state.page === "group") {
@@ -7816,6 +7818,8 @@ const KEY = "zy_kb_system_v2",
         mode = m;
         const app = document.querySelector(".app");
         if (m !== "ledger") globalThis.LedgerWorkbench?.closeAll(true);
+        if (m !== "reserve") globalThis.CustomerReserve?.close();
+        app?.classList.toggle("reserve-mode", m === "reserve");
         app?.classList.toggle("gallery-mode", m === "gallery");
         app?.classList.toggle("home-mode", m === "home");
         app?.classList.toggle("category-mode", m === "group");
@@ -8664,9 +8668,15 @@ const KEY = "zy_kb_system_v2",
             }));
           });
         });
+        let reserve;
+        try { reserve = globalThis.CustomerReserve?.read(); }
+        catch (error) { alert("备用金数据无法读取，本次仅导出知识库。请勿清理浏览器数据，请先检查备用金模块。" + error.message); }
+        const backup = reserve && (reserve.customers.length || reserve.catalog.length)
+          ? { backupType: "zy-kb-with-reserve-backup", version: 1, exportedAt: new Date().toISOString(), groups: exportGroups, reserve }
+          : exportGroups;
         download(
           "智源AI客服知识库备份.json",
-          JSON.stringify(exportGroups, null, 2),
+          JSON.stringify(backup, null, 2),
         );
       }
       function closeClearLocalDataDialog() {
@@ -8793,9 +8803,43 @@ const KEY = "zy_kb_system_v2",
         i.accept = ".json";
         i.onchange = () => {
           let r = new FileReader();
-          r.onload = () => {
+          r.onload = async () => {
             try {
               const importedGroups = JSON.parse(r.result);
+              if (importedGroups?.backupType === "zy-kb-customer-reserve-backup") {
+                openCustomerReserve();
+                alert('这是备用金备份，请点击“导入备用金备份”恢复。');
+                return;
+              }
+              if (importedGroups?.backupType === "zy-kb-with-reserve-backup") {
+                if (!Array.isArray(importedGroups.groups)) throw new Error("知识库备份格式不正确");
+                // Validate all financial data before touching any current data.
+                const api = globalThis.CustomerReserve;
+                api.merge(api.read(), importedGroups.reserve);
+                if (!confirm("将导入知识库内容，并安全追加备用金数据（重复跳过，冲突拒绝）。是否继续？")) return;
+                const oldGroups = structuredClone(groups), oldFavs = [...favs], oldRecent = [...recent];
+                const keys = [KEY, FKEY, RKEY, DATA_VERSION_KEY];
+                const snapshot = keys.map(key => [key, localStorage.getItem(key)]);
+                const oldVersionWrite = needsDataVersionWrite;
+                let knowledgeWriteStarted = false;
+                try {
+                  await api.commit(db => api.merge(db, importedGroups.reserve), undefined, () => {
+                    knowledgeWriteStarted = true;
+                    groups = mergeOriginalData(importedGroups.groups);
+                    hydrateGroups();
+                    applyArticleCategoryOverrides();
+                    save();
+                  });
+                } catch (error) {
+                  if (knowledgeWriteStarted) {
+                    groups = oldGroups; favs = oldFavs; recent = oldRecent; needsDataVersionWrite = oldVersionWrite;
+                    snapshot.forEach(([key, value]) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value));
+                    renderNav();
+                  }
+                  throw error;
+                }
+                showHome(); toast("知识库及备用金导入成功"); return;
+              }
               if (
                 !Array.isArray(importedGroups) &&
                 importedGroups?.backupType === PRICE_GALLERY_BACKUP_TYPE
@@ -8813,7 +8857,7 @@ const KEY = "zy_kb_system_v2",
               showHome();
               toast("导入成功");
             } catch (e) {
-              alert("文件格式不正确");
+              alert("导入未完成：" + (e.message || "文件格式不正确"));
             }
           };
           r.readAsText(i.files[0]);
