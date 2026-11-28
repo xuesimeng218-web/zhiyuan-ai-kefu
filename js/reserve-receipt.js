@@ -18,7 +18,7 @@
       greeting = '您好，您的账户充值已到账。'; fields = [['本次充值', money(amount)], ['充值前余额', money(first.before)], ['充值后余额', money(last.after)], ['当前账户余额', money(current)]];
     } else if (first.type === 'debit') {
       greeting = '您好，本次服务费用已从您的账户余额中扣除。';
-      fields = [['消费项目', entries.map(e => `${e.product} ${e.package}`).join('、')], ['本次扣款', money(amount)], ['扣款前余额', money(first.before)], ['扣款后余额', money(last.after)], ['当前账户余额', money(current)]];
+      fields = [['消费项目', entries.map(e => C.itemLabel(e)).join('、')], ...(entries.some(e=>e.serviceAccount)?[['对应账号',entries.map(e=>e.serviceAccount).filter(Boolean).join('、')]]:[]), ['本次扣款', money(amount)], ['扣款后余额', money(last.after)]];
     } else if (first.type === 'refund') {
       const order = db.entries.find(e => e.id === first.originalId && e.code === code && e.type === 'debit');
       if (!order) throw new Error('退款关联订单不存在');
@@ -37,12 +37,15 @@
   }
   function create(db, code, entryId, balanceOnly = false) { return model(db, code, entryId, balanceOnly).text; }
   function check(db, code, entryId, value, balanceOnly = false) {
-    const issues = [], text = String(value || '').replace(/\r\n?/g, '\n'), scan = text.normalize('NFKC');
+    const issues = [], text = String(value || '').replace(/\r\n?/g, '\n');
     let expected;
     try { expected = model(db, code, entryId, balanceOnly); } catch (error) { return { ok: false, issues: [error.message] }; }
+    // Only exact, registered account lines are public fields. Keep identifier/secret checks below.
+    const accountLines=expected.fields.filter(([label])=>label==='对应账号').map(([label,value])=>label+'：'+value);
+    const scan=text.split('\n').filter(line=>!accountLines.includes(line)).join('\n').normalize('NFKC');
     if (/(?:C\d{6})/i.test(scan)) issues.push('包含客户编码');
     if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(scan)) issues.push('包含流水 UUID');
-    if (/备用金|localStorage|IndexedDB|数据库|UUID|客户编码|流水编号|订单\s*(?:ID|编号)|内部|操作人员|操作员|操作时间|创建时间|录入时间|备注|售后原因|退款原因|token|schemaVersion|batchId|originalId|createdAt|customerCode/i.test(scan)) issues.push('包含不适合对外发送的内部术语或字段');
+    if (/密码|验证码|备用金|localStorage|IndexedDB|数据库|UUID|客户编码|流水编号|订单\s*(?:ID|编号)|内部|操作人员|操作员|操作时间|创建时间|录入时间|备注|售后原因|退款原因|token|schemaVersion|batchId|originalId|createdAt|customerCode/i.test(scan)) issues.push('包含不适合对外发送的内部术语或字段');
     const known = new Map();
     const remember = (value, label) => { if (typeof value === 'string' && value.trim().length >= 2) known.set(value.trim(), label); };
     db.customers.forEach(c => remember(c.code, '客户编码'));
@@ -56,6 +59,8 @@
       const publicCoincidence = ['内部备注', '内部售后原因'].includes(label) && expected.text.includes(secret);
       if (!publicCoincidence && text.includes(secret)) issues.push('包含' + label);
     }
+    const debitReceipt = !balanceOnly && db.entries.find(e=>e.id===entryId)?.type==='debit';
+    if(debitReceipt && text !== expected.text) issues.push('扣款回执须与正式流水一致，请编辑流水后重新生成');
     const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
     if (text.split('\n')[0] !== expected.date) issues.push('首行日期与实际业务发生日期不一致');
     for (const line of expected.protectedLines) {

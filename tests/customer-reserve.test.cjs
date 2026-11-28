@@ -392,7 +392,7 @@ test('operation receipt UI: no guessing on customer change, explicit historical 
   await a.test.action('entry-receipt', first.entries[0].id);
   a.receipt.value = a.test.receiptText(db); await a.test.action('copy');
   assert.match(a.clipboard(), /本次扣款：¥299.00/); assert.doesNotMatch(a.clipboard(), /249.00/);
-  assert.match(a.clipboard(), /当前账户余额：¥17,452.00/);
+  assert.match(a.clipboard(), /扣款后余额：¥17,701.00/); assert.doesNotMatch(a.clipboard(),/当前账户余额/);
   await a.test.action('select', 'C000002'); assert.match(a.test.receiptText(db), /请选择一笔资金操作/);
   await assert.rejects(a.test.action('entry-receipt', first.entries[0].id), /该客户/);
   assert.deepEqual(accountStorage(a.values), before);
@@ -413,7 +413,7 @@ test('customer-friendly receipts: five templates use actual business date and co
   for (const e of records) {
     const text = R.create(db, e.code, e.id);
     assert.equal(text.split('\n')[0], R.dateLabel(e.date));
-    assert.match(text, /您好/); assert.match(text, /当前账户余额：¥/);
+    assert.match(text, /您好/); assert.match(text, e.type==='debit'?/扣款后余额：¥/:/当前账户余额：¥/);
     assert.doesNotMatch(text, /备用金|C000001|UUID|流水|订单|内部|核查|操作时间|累计/);
     assert.ok(!text.includes(e.id)); assert.ok(!text.includes(e.batchId));
     assert.deepEqual(R.check(db, e.code, e.id, text), { ok: true, issues: [] });
@@ -441,9 +441,9 @@ test('friendly checker locks date/amount/plan, rejects missing or extra financia
   const corruptions = [
     s => s.replace('【2026年11月25日】', '【2026年11月26日】'),
     s => s.replace('本次扣款：¥249.00', '本次扣款：¥248.00'),
-    s => s.replace('扣款前余额：¥17,701.00', '扣款前余额：¥18,000.00'),
+    s => s + '\n扣款前余额：¥18,000.00',
     s => s.replace('扣款后余额：¥17,452.00', '扣款后余额：¥0.00'),
-    s => s.replace('当前账户余额：¥17,452.00', '当前账户余额：¥17,451.00'),
+    s => s + '\n当前账户余额：¥17,451.00',
     s => s.replace('消费项目：Claude 虚拟套餐', '消费项目：Claude 其他套餐'),
     s => s.replace('本次扣款：¥249.00\n', ''),
     s => s + '\n\n另收费用：¥1.00', s => s + '\n\n本次扣款：¥249.00',
@@ -451,17 +451,17 @@ test('friendly checker locks date/amount/plan, rejects missing or extra financia
   ];
   for (const mutate of corruptions) assert.equal(R.check(db, 'C000001', id, mutate(good)).ok, false);
   const edited = good.replace('请核对，如有疑问请联系我们。', '感谢您的信任。如有疑问，请随时联系我们。');
-  assert.equal(R.check(db, 'C000001', id, edited).ok, true);
+  assert.equal(R.check(db, 'C000001', id, edited).ok, false);
 });
 test('historical friendly receipt uses business date and snapshot balances while current balance uses all entries', () => {
   const { first, second } = consecutiveDebits(), e = first.entries[0];
   const text = R.create(second.db, 'C000001', e.id);
   assert.match(text, /本次扣款：¥299.00/); assert.match(text, /扣款后余额：¥17,701.00/);
-  assert.match(text, /当前账户余额：¥17,452.00/); assert.doesNotMatch(text, /249.00/);
+  assert.doesNotMatch(text,/当前账户余额|扣款前余额|249.00/);
   assert.equal(text.split('\n')[0], '【2026年11月25日】');
   assert.equal(R.check(second.db, 'C000001', e.id, text).ok, true);
 });
-test('copy checks execute before clipboard and block stale balance after an intervening saved operation', async () => {
+test('copy checks execute before clipboard; debit snapshots stay valid after an unrelated deposit', async () => {
   const { second } = consecutiveDebits(), a = ui({ zy_kb_customer_reserve_v1: JSON.stringify(second.db) });
   await a.test.action('select', 'C000001'); await a.test.action('entry-receipt', second.entries[0].id);
   const good = a.test.receiptText(a.api.read());
@@ -470,8 +470,8 @@ test('copy checks execute before clipboard and block stale balance after an inte
   a.receipt.value = good; await a.test.action('check-receipt'); assert.equal(a.copyStatus.textContent, '回执检查通过');
   await a.test.action('copy'); assert.equal(a.clipboard(), good);
   await a.api.commit(db => op(db, 'deposit', { amount: 10000 }));
-  await a.test.action('copy'); assert.equal(a.clipboard(), good); assert.match(a.copyStatus.textContent, /阻止复制/);
-  a.receipt.value = a.test.receiptText(a.api.read()); await a.test.action('copy'); assert.match(a.clipboard(), /当前账户余额：¥17,552.00/);
+  await a.test.action('copy'); assert.equal(a.clipboard(), good); assert.match(a.copyStatus.textContent, /检查通过/);
+  a.receipt.value = a.test.receiptText(a.api.read()); await a.test.action('copy'); assert.match(a.clipboard(), /扣款后余额：¥17,452.00/);
 });
 test('test mode uses independent storage, excludes CRM and blocks direct formal mutations until exit', async () => {
   const { db } = example(), a = ui({ zy_kb_customer_reserve_v1: JSON.stringify(db), zy_kb_customer_codes_v1: JSON.stringify({version:1,records:[{code:'C000009'}]}), unrelated: 'keep' });
@@ -612,7 +612,7 @@ test('round4 single debit collection honors editable actual amount and compatibl
   const fields=a.test.singleDebitFields(db);assert.match(fields,/data-reserve-product/);assert.match(fields,/data-reserve-package/);assert.doesNotMatch(fields,/name="period"|name="quantity"|add-item/);
   const operation={type:'debit',code:'C000001',date:'2026-11-24',token:'single-submit'};
   a.setDialog({reserveContext:operation});const form={values:{product:'ChatGPT',package:'Plus',amount:'249.00',date:'2026-11-24',note:'实际成交价'}};
-  const collected=a.test.collect(form);assert.equal(collected.items.length,1);assert.equal(collected.items[0].quantity,1);assert.equal(collected.items[0].period,'30 天');assert.equal(collected.items[0].amount,24900);
+  const collected=a.test.collect(form);assert.equal(collected.items.length,1);assert.equal(collected.items[0].quantity,1);assert.equal(collected.items[0].period,'未记录');assert.equal(collected.items[0].amount,24900);
   const saved=await a.test.saveOperation(collected);assert.equal(saved.entries.length,1);assert.equal(C.summary(saved.db,'C000001').balance,75100);assert.equal(saved.entries[0].date,'2026-11-24');
   assert.match(R.create(saved.db,'C000001',saved.entries[0].id),/^【2026年11月24日】/);
   const duplicate=C.catalog(db,[{product:'ChatGPT',package:'Plus',period:'30 天',price:29900},{product:'ChatGPT',package:'Plus',period:'90 天',price:80000}]);
@@ -737,22 +737,22 @@ test('round5 all fund dialogs use compact grids, short notes, dates and cancel/s
   const empty=ui({zy_kb_customer_reserve_v1:JSON.stringify(customer())});empty.test.setSelected('C000001');empty.test.operation('deposit');assert.match(empty.getDialog().innerHTML,/data-reserve-source/);
 });
 function priceForm(db,type='debit') {
-  const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)}), nodes={product:{value:'ChatGPT'},package:{value:'Plus'},amount:{value:'99.00'},list:{innerHTML:''},hint:{textContent:''},confirm:{textContent:''},submit:{disabled:false}};
+  const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)}), nodes={cycle:{value:'月付'},product:{value:'ChatGPT'},package:{value:'Plus'},amount:{value:'99.00'},list:{innerHTML:''},hint:{textContent:''},confirm:{textContent:''},submit:{disabled:false}};
   const form={values:{product:'ChatGPT',package:'Plus',amount:'239.00',date:'2026-11-24',note:'仅备注变化'}};
-  const selectors={'[name="product"]':nodes.product,'[name="package"]':nodes.package,'[name="amount"]':nodes.amount,'#reservePackageOptions':nodes.list,'[data-reserve-price-hint]':nodes.hint,'[data-reserve-confirm]':nodes.confirm,'button[type="submit"]':nodes.submit,'form':form};
+  const selectors={'[name="billingCycle"]':nodes.cycle,'[name="product"]':nodes.product,'[name="package"]':nodes.package,'[name="amount"]':nodes.amount,'#reservePackageOptions':nodes.list,'[data-reserve-price-hint]':nodes.hint,'[data-reserve-confirm]':nodes.confirm,'button[type="submit"]':nodes.submit,'form':form};
   a.setDialog({reserveContext:{type,code:'C000001',token:'price-test'},querySelector:s=>selectors[s]||null});return {a,nodes,form};
 }
 test('round5 configured price follows product/package, including custom configurations',()=>{
-  const db=C.catalog(op(customer(),'deposit',{amount:100000}),[{product:'ChatGPT',package:'Plus',period:'30天',price:24900},{product:'自定义产品',package:'定制套餐',period:'未记录',price:12345}]);
-  const {a,nodes}=priceForm(db);a.test.syncSingleProduct();assert.match(nodes.list.innerHTML,/Plus/);assert.equal(nodes.amount.value,'');
+  const db=C.catalog(op(customer(),'deposit',{amount:100000}),[{product:'ChatGPT',package:'Plus',period:'月付',price:24900},{product:'自定义产品',package:'定制套餐',period:'月付',price:12345}]);
+  const {a,nodes}=priceForm(db);a.test.syncSingleProduct();assert.match(nodes.list.innerHTML,/Plus/);assert.equal(nodes.amount.value,'249.00');
   nodes.package.value='Plus';a.test.syncSinglePrice();assert.equal(nodes.amount.value,'249.00');
   nodes.product.value='自定义产品';a.test.syncSingleProduct();assert.match(nodes.list.innerHTML,/定制套餐/);assert.doesNotMatch(nodes.list.innerHTML,/Plus/);
   nodes.package.value='定制套餐';a.test.syncSinglePrice();assert.equal(nodes.amount.value,'123.45');
-  nodes.package.value='未配置套餐';nodes.amount.value='18.88';a.test.syncSinglePrice();assert.equal(nodes.amount.value,'18.88');
+  nodes.package.value='未配置套餐';nodes.amount.value='18.88';a.test.syncSinglePrice();assert.equal(nodes.amount.value,'');
   assert.match(a.test.singleDebitFields(db),/name="product"[^>]*list="reserveProductOptions"/);
 });
 test('round5 changing date, note or blurring package cannot overwrite negotiated amount',async()=>{
-  const db=C.catalog(op(customer(),'deposit',{amount:100000}),[{product:'ChatGPT',package:'Plus',period:'30天',price:24900}]);
+  const db=C.catalog(op(customer(),'deposit',{amount:100000}),[{product:'ChatGPT',package:'Plus',period:'月付',price:24900}]);
   const {a,nodes}=priceForm(db);a.test.syncSinglePrice();nodes.amount.value='239.00';
   for(const name of ['date','note'])for(const handler of a.handlers.input)handler({target:{name,value:name==='date'?'2026-10-01':'说明',matches:()=>false,closest:()=>true}});
   for(const handler of a.handlers.change)await handler({target:{matches:s=>s==='[data-reserve-package]',value:'Plus'}});
@@ -901,4 +901,89 @@ test('round6 concurrent account creation cannot commit an unfunded account or du
   const a=ui(), values=opening('deposit');const results=await Promise.allSettled([a.test.commitActive(db=>C.openAccount(db,values)),a.test.commitActive(db=>C.openAccount(db,values))]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);assert.equal(a.api.read().customers.length,1);assert.equal(a.api.read().entries.length,1);assert.equal(C.summary(a.api.read(),'C000101').balance,51700);
   const before=a.values.get(a.api.KEY);await assert.rejects(a.test.commitActive(db=>C.openAccount(db,{...opening('transfer','C000102'),amount:0})));assert.equal(a.values.get(a.api.KEY),before);assert.equal(a.api.read().customers.some(c=>c.code==='C000102'),false);
+});
+
+function v7(cycle='年付',account='example@qq.com') {
+  let db=op(customer(),'deposit',{amount:1800000});
+  db=op(db,'debit',{items:[{product:'ChatGPT',package:'Pro 100',billingCycle:cycle,serviceAccount:account,quantity:1,amount:1197600}]});
+  return {db,e:db.entries.at(-1)};
+}
+for(const cycle of C.CYCLES) test(`round7 cycle ${cycle} saves independently and matches only its configured price`,()=>{
+  const {db,e}=v7(cycle); assert.equal(e.billingCycle,cycle); assert.equal(e.after,602400);
+  const priced=C.catalog(db,C.CYCLES.map((c,i)=>({product:'ChatGPT',package:'Pro 100',period:c,price:(i+1)*12345})));
+  assert.equal(C.referencePrice(priced,'ChatGPT','Pro 100',cycle),(C.CYCLES.indexOf(cycle)+1)*12345);
+  assert.match(R.create(db,e.code,e.id),new RegExp(cycle+'套餐'));
+});
+test('round7 unknown legacy reference cycles never assume monthly or multiply prices',()=>{
+  const db=C.catalog(C.empty(),[{product:'ChatGPT',package:'Pro 100',period:'30天',price:99900}]);
+  for(const c of C.CYCLES) assert.equal(C.referencePrice(db,'ChatGPT','Pro 100',c),undefined);
+  const {db:next,e}=v7('半年付');assert.equal(e.amount,1197600);assert.equal(C.summary(next,e.code).balance,602400);
+});
+test('round7 price replacement requires confirmation and cancellation preserves manual amount',()=>{
+  const db=C.catalog(op(customer(),'deposit',{amount:1800000}),[{product:'ChatGPT',package:'Plus',period:'月付',price:99900}]);
+  const {a,nodes}=priceForm(db);let prompts=0;a.context.confirm=()=>{prompts++;return false;};
+  nodes.amount.value='239.00';a.test.syncSinglePrice();assert.equal(prompts,1);assert.equal(nodes.amount.value,'239.00');
+  a.context.confirm=()=>true;a.test.syncSinglePrice();assert.equal(nodes.amount.value,'999.00');
+  nodes.cycle.value='年付';a.test.syncSinglePrice();assert.equal(nodes.amount.value,'');assert.match(nodes.hint.textContent,/手动填写/);
+});
+test('round7 account trims outer spaces; multiple purchases never share mutable account state',()=>{
+  let {db,e}=v7('年付','  example@qq.com  ');assert.equal(e.serviceAccount,'example@qq.com');
+  db=op(db,'debit',{items:[{...debit(10000),billingCycle:'月付',serviceAccount:'second-account'}]});
+  assert.equal(db.entries[1].serviceAccount,'example@qq.com');assert.equal(db.entries[2].serviceAccount,'second-account');
+  assert.doesNotMatch(R.create(db,e.code,e.id),/second-account/);
+});
+test('round7 account rejects multiline, financial copy, passwords and internal identifiers',()=>{
+  for(const account of ['abc\n本次扣款：1','abc\rdef','abc\u2028def','余额6024','内部备注','密码123','验证码123','订单123','C000001',crypto.randomUUID(),'account:other','abc 123']) assert.throws(()=>v7('年付',account),/对应账号/);
+  assert.throws(()=>v7('周付'),/周期/);
+});
+test('round7 exact simplified receipt, actual date once, no redundant balances and direct clipboard',async()=>{
+  const {db,e}=v7(),text=R.create(db,e.code,e.id);
+  assert.equal(text,`【2026年11月25日】\n\n您好，本次服务费用已从您的账户余额中扣除。\n\n消费项目：ChatGPT Pro 100 / 年付套餐\n对应账号：example@qq.com\n本次扣款：¥11,976.00\n扣款后余额：¥6,024.00\n\n请核对，如有疑问请联系我们。`);
+  assert.equal((text.match(/【/g)||[]).length,1);assert.doesNotMatch(text,/扣款前余额|当前账户余额/);
+  const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});a.test.setSelected(e.code);await a.test.action('entry-receipt',e.id);a.receipt.value=text;await a.test.action('copy');assert.equal(a.clipboard(),text);assert.match(a.copyStatus.textContent,/已复制/);
+});
+test('round7 tampered account, cycle, amount, unregistered account or appended text cannot copy',()=>{
+  const {db,e}=v7(),text=R.create(db,e.code,e.id);
+  for(const value of [text.replace('example@qq.com','other@qq.com'),text.replace('年付','月付'),text.replace('11,976','11,977'),text+'\n对应账号：other@qq.com',text+'\nother@qq.com',text.replace('对应账号：example@qq.com\n',''),text+'\n密码：secret']) assert.equal(R.check(db,e.code,e.id,value).ok,false,value);
+});
+test('round7 optional account omitted, old entries without new fields and period still load without inference',()=>{
+  const {db,e}=v7('月付','');let text=R.create(db,e.code,e.id);assert.doesNotMatch(text,/对应账号/);assert.equal(R.check(db,e.code,e.id,text).ok,true);
+  delete e.billingCycle;delete e.serviceAccount;delete e.period;e.note='example@qq.com';H.validate(db);
+  text=R.create(db,e.code,e.id);assert.match(text,/消费项目：ChatGPT Pro 100\n/);assert.doesNotMatch(text,/月付|对应账号/);assert.equal(R.check(db,e.code,e.id,text).ok,true);
+});
+test('round7 historical edit keeps original actual price, snapshots metadata, and validates linked refund cap',()=>{
+  const {db,e}=v7();const priced=C.catalog(db,[{product:e.product,package:e.package,period:'年付',price:100}]);
+  const values={amount:e.amount,date:e.date,product:e.product,package:e.package,billingCycle:'季付',serviceAccount:'new@qq.com',note:''};
+  const next=H.edit(priced,e.id,values);assert.equal(next.entries[1].amount,1197600);assert.equal(next.historyChanges[0].before[0].serviceAccount,'example@qq.com');assert.equal(next.historyChanges[0].before[0].billingCycle,'年付');
+  const refunded=op(next,'refund',{originalId:e.id,amount:50000,reason:'套餐异常'});assert.throws(()=>H.edit(refunded,e.id,{...values,amount:49999}),/超过/);assert.equal(refunded.entries[2].originalId,e.id);
+});
+test('round7 recycle restore and JSON merge preserve new fields and unchanged identities',()=>{
+  const {db,e}=v7();const deleted=H.remove(db,e.id);assert.equal(deleted.recycleBin[0].entries[0].serviceAccount,e.serviceAccount);
+  const imported=H.merge(C.empty(),JSON.parse(JSON.stringify(deleted))),restored=H.restore(imported,deleted.recycleBin[0].id);
+  assert.deepEqual(restored.entries[1],e);assert.equal(C.summary(restored,e.code).balance,602400);
+});
+test('round7 account filter and compact history use per-entry account, cycle and safe escaping',()=>{
+  const {db,e}=v7(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});a.test.setSelected(e.code);a.test.setFilters({serviceAccount:'EXAMPLE@'});assert.deepEqual(a.test.filtered(db).map(r=>r.id),[e.id]);a.test.render();assert.match(a.host.innerHTML,/年付套餐/);assert.match(a.host.innerHTML,/reserve-service-account/);assert.match(a.host.innerHTML,/title="example@qq.com"/);a.test.setFilters({serviceAccount:'missing'});assert.equal(a.test.filtered(db).length,0);
+});
+test('round7 Excel per-customer and all entries keep cycle and account columns; balance summary excludes account',()=>{
+  const {db,e}=v7('年付','=1+1'),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});a.test.setSelected(e.code);
+  for(const scope of ['customer','all']) { a.test.workbook(scope);const wb=a.exported().wb;assert.equal(wb['资金流水'][1].套餐周期,'年付');assert.equal(wb['资金流水'][1].对应账号,'=1+1');assert.equal(wb['账户汇总'][0].对应账号,undefined); }
+  const ctx=vm.createContext({console,setTimeout,Uint8Array,ArrayBuffer,TextDecoder,TextEncoder});vm.runInContext(fs.readFileSync(require.resolve('../vendor/ledger-import/xlsx-0.20.3.min.js'),'utf8'),ctx);const X=ctx.XLSX,wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.json_to_sheet(a.exported().wb['资金流水']),'资金流水');const loaded=X.read(X.write(wb,{type:'array',bookType:'xlsx'}),{type:'array'});const sheet=loaded.Sheets['资金流水'];const cell=Object.values(sheet).find(c=>c?.v==='=1+1');assert.equal(cell.t,'s');assert.equal(cell.f,undefined);
+});
+test('round7 combined knowledge backup roundtrip carries per-order metadata',async()=>{
+  const {db,e}=v7(),a=integrated(db);a.context.exportData();assert.equal(a.exported().reserve.entries[1].billingCycle,'年付');const target=integrated(undefined,a.exported());await target.import();assert.equal(target.api.read().entries[1].serviceAccount,e.serviceAccount);
+});
+test('round7 formal/test isolation and test edit retain new fields',async()=>{
+  const {db,e}=v7(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)}),before=a.values.get(a.api.KEY);a.test.switchMode(true);await a.test.commitActive(()=>db);await a.test.commitActive(current=>T.edit(current,e.id,{amount:e.amount,date:e.date,note:'',billingCycle:'半年付',serviceAccount:'test-only@qq.com'}));assert.equal(a.values.get(a.api.KEY),before);assert.equal(a.test.read().entries[1].serviceAccount,'test-only@qq.com');a.test.switchMode(false);assert.equal(a.test.read().entries[1].billingCycle,'年付');
+});
+test('round7 debit form order, monthly default, guide and refund options expose registered fields',()=>{
+  const {db,e}=v7(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});a.test.setSelected(e.code);a.test.operation('debit');const html=a.getDialog().innerHTML;const names=['product','package','billingCycle','amount','serviceAccount','date','note'];let pos=-1;for(const name of names){const next=html.indexOf(`name="${name}"`);assert.ok(next>pos,name);pos=next;}assert.match(html,/<option selected>月付/);assert.equal((html.match(/name="billingCycle"/g)||[]).length,1);a.test.operation('refund');assert.match(a.getDialog().innerHTML,/年付套餐 · example@qq.com/);
+});
+
+test('round7 registered email containing a field-name substring stays public; additional secrets remain blocked',()=>{
+  for(const account of ['token@example.com','createdAt@example.com','UUID@example.com']) {
+    const {db,e}=v7('年付',account),text=R.create(db,e.code,e.id);
+    assert.equal(R.check(db,e.code,e.id,text).ok,true);
+    assert.equal(R.check(db,e.code,e.id,text+'\n内部订单编号：secret').ok,false);
+  }
 });

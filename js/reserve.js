@@ -62,7 +62,7 @@
     const amount = C.refunded(db, e.id); return amount === 0 ? '未退款' : amount === e.amount ? '全额退款' : '部分退款';
   }
   function filtered(db) {
-    return db.entries.filter(e => e.code === selected && (!filters.from || e.date >= filters.from) && (!filters.to || e.date <= filters.to) && (!filters.type || e.type === filters.type || (filters.type === 'initial-deposit' && e.type === 'deposit' && e.initial) || (filters.type === 'additional-deposit' && e.type === 'deposit' && !e.initial)) && (!filters.product || (e.product || db.entries.find(o => o.id === e.originalId)?.product || '').toLowerCase().includes(filters.product.toLowerCase())) && (!filters.package || (e.package || db.entries.find(o => o.id === e.originalId)?.package || '').toLowerCase().includes(filters.package.toLowerCase()))).map((e, i) => ({ e, i })).sort((a, b) => b.e.date.localeCompare(a.e.date) || b.i - a.i).map(x => x.e);
+    return db.entries.filter(e => e.code === selected && (!filters.serviceAccount || (e.serviceAccount || '').toLowerCase().includes(filters.serviceAccount.toLowerCase())) && (!filters.from || e.date >= filters.from) && (!filters.to || e.date <= filters.to) && (!filters.type || e.type === filters.type || (filters.type === 'initial-deposit' && e.type === 'deposit' && e.initial) || (filters.type === 'additional-deposit' && e.type === 'deposit' && !e.initial)) && (!filters.product || (e.product || db.entries.find(o => o.id === e.originalId)?.product || '').toLowerCase().includes(filters.product.toLowerCase())) && (!filters.package || (e.package || db.entries.find(o => o.id === e.originalId)?.package || '').toLowerCase().includes(filters.package.toLowerCase()))).map((e, i) => ({ e, i })).sort((a, b) => b.e.date.localeCompare(a.e.date) || b.i - a.i).map(x => x.e);
   }
   // Display-only account state; never writes a status or balance back to storage.
   function accountState(db, code) {
@@ -99,7 +99,7 @@
       ['新客户首次预存','新增客户 → 选择初始预存 → 填写金额及日期 → 保存 → 复制回执'],
       ['老客户剩余费用录入','新增或查询客户 → 选择历史余额转入 → 填写剩余金额 → 保存'],
       ['客户追加预存','查询客户 → 资金转入 → 选择追加预存 → 填写金额 → 复制回执'],
-      ['客户购买套餐','查询客户 → 套餐扣款 → 选择产品及套餐 → 核对金额 → 保存并复制回执'],
+      ['客户购买套餐','查询客户 → 套餐扣款 → 选择产品、套餐及周期 → 填写对应账号 → 核对金额 → 保存并复制回执'],
       ['客户售后退款','查询客户 → 售后退款 → 选择原消费订单 → 登记退款金额 → 复制回执'],
       ['客户要求退回余额','查询客户 → 余额退回 → 填写实际退回金额 → 核对并保存'],
       ['查询及发送客户回执','查询客户 → 客户回执 → 选择对应资金记录 → 一键复制'],
@@ -107,29 +107,33 @@
     ];
     return `<details class="reserve-card reserve-guide"${guideOpen?' open':''}><summary>${selected ? '查看操作指南' : '新手操作指南'}</summary><ol>${scenarios.map(([title,path])=>`<li><b>${title}</b><span>${path}</span></li>`).join('')}</ol><p>操作前核对客户、资金来源和金额；历史费用转入后请在原 CRM 标记。本地数据不跨设备同步，请定期备份。</p></details>`;
   }
+  const cycleField = (value='月付', legacy=false) => `<label>套餐周期<select name="billingCycle" data-reserve-cycle>${legacy?'<option value="">未登记（历史记录）</option>':''}${C.CYCLES.map(c=>`<option${c===value?' selected':''}>${c}</option>`).join('')}</select></label>`;
+  const accountField = (value='') => field('serviceAccount','对应账号','text',value,false,'maxlength="200" placeholder="建议填写邮箱或账号标识"');
   function singleDebitFields(db) {
     const products=[...new Set(['ChatGPT','Claude','Gemini','Grok','Cursor','Perplexity','POE','KYC 验证费用','其他',...db.catalog.map(c=>c.product)])];
-    return `<label>产品名称<input name="product" data-reserve-product list="reserveProductOptions" placeholder="选择或填写产品" maxlength="120" required><datalist id="reserveProductOptions">${products.map(product=>`<option value="${esc(product)}">`).join('')}</datalist></label><label>套餐名称<input name="package" data-reserve-package list="reservePackageOptions" maxlength="120" placeholder="选择或填写一个套餐" required></label><datalist id="reservePackageOptions"></datalist><p class="reserve-muted reserve-span-full" data-reserve-price-hint></p>`;
+    return `<label>产品名称<input name="product" data-reserve-product list="reserveProductOptions" placeholder="选择或填写产品" maxlength="120" required><datalist id="reserveProductOptions">${products.map(product=>`<option value="${esc(product)}">`).join('')}</datalist></label><label>套餐档位<input name="package" data-reserve-package list="reservePackageOptions" maxlength="120" placeholder="选择或填写一个套餐" required></label><datalist id="reservePackageOptions"></datalist><p class="reserve-muted reserve-span-full" data-reserve-price-hint></p>`;
   }
   function syncSingleProduct() {
     const dlg=$('#reserveDialog'), product=$('[name="product"]',dlg)?.value, list=$('#reservePackageOptions',dlg);
     if(!list) return;
     list.innerHTML=read().catalog.filter(c=>c.product===product).map(c=>`<option value="${esc(c.package)}">¥${C.format(c.price)}</option>`).join('');
-    $('[name="package"]',dlg).value=''; $('[name="amount"]',dlg).value=''; syncPreview();
+    syncSinglePrice(); syncPreview();
   }
   function syncSinglePrice() {
     const dlg=$('#reserveDialog'); if(!dlg || dlg.reserveContext.type!=='debit') return;
-    const product=$('[name="product"]',dlg)?.value, plan=$('[name="package"]',dlg)?.value;
-    const candidates=read().catalog.filter(c=>c.product===product && c.package===plan), price=candidates.length===1?candidates[0].price:undefined;
-    if(candidates.length>1) $('[name="amount"]',dlg).value='';
-    const hint=$('[data-reserve-price-hint]',dlg); if(hint) hint.textContent=candidates.length>1?'存在同名套餐的多条参考配置，请手动核对实际扣款金额；服务周期标记为未记录。':'';
-    if(price!==undefined) $('[name="amount"]',dlg).value=(price/100).toFixed(2);
+    const product=$('[name="product"]',dlg)?.value, plan=$('[name="package"]',dlg)?.value, cycle=$('[name="billingCycle"]',dlg)?.value;
+    const price=C.referencePrice(read(),product,plan,cycle), amount=$('[name="amount"]',dlg), ctx=dlg.reserveContext;
+    const hint=$('[data-reserve-price-hint]',dlg); if(hint) hint.textContent=price===undefined?'该周期未配置唯一参考价格，请手动填写实际扣款金额。':`参考价 ¥${C.format(price)}，可修改实际扣款金额。`;
+    const next=price===undefined?'':(price/100).toFixed(2);
+    if(amount.value && amount.value!==ctx.referenceAmount && amount.value!==next && !confirm('产品、套餐或周期已切换。是否覆盖手动金额？取消将保留原金额，请核对后保存。')) return;
+    amount.value=next; ctx.referenceAmount=next;
   }
+
   function requireFormalMode() { if(testMode) throw new Error('请返回正式模式操作正式回收站'); }
   function editHistory(id) {
     requireFormalMode(); const db=read(), e=db.entries.find(row=>row.id===id && row.code===selected);
     if(!e) throw new Error('当前客户流水不存在');
-    dialog('编辑正式流水',`<p class="reserve-span-full">客户：${esc(e.code)} · ${esc(C.label(e))} · 原金额 ¥${C.format(e.amount)}</p>${e.type==='debit'?field('product','产品名称','text',e.product,true,'maxlength="120"')+field('package','套餐名称','text',e.package,true,'maxlength="120"'):''}${field('amount','实际金额（元）','number',(e.amount/100).toFixed(2),true,`min="0.01" step="0.01"${e.type==='reversal'?' readonly':''}`)}${field('date','业务日期','date',e.date)}${noteField(e.note)}<div class="reserve-confirm reserve-span-full" data-reserve-confirm></div>`, '核对并保存', {type:'history-edit',code:e.code,originalId:id,expected:localStorage.getItem(KEY),space:KEY});
+    dialog('编辑正式流水',`<p class="reserve-span-full">客户：${esc(e.code)} · ${esc(C.label(e))} · 原金额 ¥${C.format(e.amount)}</p>${e.type==='debit'?field('product','产品名称','text',e.product,true,'maxlength="120"')+field('package','套餐档位','text',e.package,true,'maxlength="120"')+cycleField(C.cycleOf(e),true)+accountField(e.serviceAccount):''}${field('amount','实际金额（元）','number',(e.amount/100).toFixed(2),true,`min="0.01" step="0.01"${e.type==='reversal'?' readonly':''}`)}${field('date','业务日期','date',e.date)}${noteField(e.note)}<div class="reserve-confirm reserve-span-full" data-reserve-confirm></div>`, '核对并保存', {type:'history-edit',code:e.code,originalId:id,expected:localStorage.getItem(KEY),space:KEY});
     syncPreview();
   }
   async function deleteHistory(id) {
@@ -189,7 +193,7 @@
     return `<section class="reserve-card reserve-account"><div class="reserve-account-compact-title"><strong>${esc(c.code)}</strong>${stateBadge(db, c.code)}${button('edit','编辑客户资料')}</div>
       <div class="reserve-account-funds"><div class="reserve-balance"><span>当前账户余额</span><strong>¥${C.format(s.balance)}</strong></div><div class="reserve-summary">${[['deposit', '累计实际预存'], ['transfer', '累计历史转入'], ['debit', '累计扣款'], ['refund', '累计售后退款'], ['net', '实际净消费']].map(([k, label]) => `<article><span>${label}</span><strong>¥${C.format(s[k])}</strong></article>`).join('')}</div></div>${accountState(db,c.code).key === 'settled' ? '<span class="reserve-muted">历史记录完整保留，可继续追加预存。</span>' : ''}${c.status === 'paused' ? '<p class="reserve-muted">账户已暂停，请点击账户信息区的编辑客户资料后恢复。</p>' : ''}</section>
       <section class="reserve-operations" aria-label="资金操作">${button('deposit', '<span class="reserve-operation-icon" aria-hidden="true">＋</span>资金转入', '', true)}${button('debit', '<span class="reserve-operation-icon" aria-hidden="true">−</span>套餐扣款')}${button('refund', '<span class="reserve-operation-icon" aria-hidden="true">＋</span>售后退款')}${button('withdrawal', '<span class="reserve-operation-icon" aria-hidden="true">−</span>余额退回')}${button('open-receipts', '<span class="reserve-operation-icon" aria-hidden="true">▤</span>客户回执')}</section>
-      <section class="reserve-card reserve-history"><header><div><h2>历史资金流水</h2><p class="reserve-muted">共 ${list.length} 条 · 按业务日期倒序 · 点击记录展开详情</p></div></header><details class="reserve-filter-panel"${Object.values(filters).some(Boolean) ? ' open' : ''}><summary>筛选资金流水</summary><form data-reserve-form="filter" class="reserve-filter">${field('from', '开始日期', 'date', filters.from, false)}${field('to', '结束日期', 'date', filters.to, false)}${field('product', '产品名称', 'text', filters.product, false)}${field('package', '套餐名称', 'text', filters.package, false)}<label>资金类型<select name="type"><option value="">全部类型</option>${[...Object.entries(C.TYPES), ['initial-deposit', '初始预存'], ['additional-deposit', '追加预存']].map(([k, v]) => `<option value="${k}"${filters.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><div class="reserve-filter-actions"><button class="btn primary">筛选</button>${button('clear-filter', '清除')}</div></form></details>
+      <section class="reserve-card reserve-history"><header><div><h2>历史资金流水</h2><p class="reserve-muted">共 ${list.length} 条 · 按业务日期倒序 · 点击记录展开详情</p></div></header><details class="reserve-filter-panel"${Object.values(filters).some(Boolean) ? ' open' : ''}><summary>筛选资金流水</summary><form data-reserve-form="filter" class="reserve-filter">${field('from', '开始日期', 'date', filters.from, false)}${field('to', '结束日期', 'date', filters.to, false)}${field('product', '产品名称', 'text', filters.product, false)}${field('package', '套餐名称', 'text', filters.package, false)}${field('serviceAccount','对应账号','text',filters.serviceAccount,false)}<label>资金类型<select name="type"><option value="">全部类型</option>${[...Object.entries(C.TYPES), ['initial-deposit', '初始预存'], ['additional-deposit', '追加预存']].map(([k, v]) => `<option value="${k}"${filters.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><div class="reserve-filter-actions"><button class="btn primary">筛选</button>${button('clear-filter', '清除')}</div></form></details>
       <div class="reserve-history-list"><div class="reserve-entry-columns" aria-hidden="true"><span>日期</span><span>资金变动项目</span><span>产品及套餐</span><span>资金变动金额</span><span>变动后余额</span><span class="reserve-row-operations-heading">操作</span></div>${list.length ? list.map(e => entryRow(db, e)).join('') : '<p class="reserve-empty-records">暂无匹配流水，可调整筛选条件。</p>'}</div><p class="reserve-muted">编辑与删除前请核对客户和金额；正式删除可在回收站恢复，余额会重新校验。</p></section>
       `;
   }
@@ -206,6 +210,7 @@
     const order = originalOrder(db, e), original = db.entries.find(o => o.id === e.originalId && o.code === e.code);
     const rows = [
       ['流水编号', e.id], ['关联订单编号', order?.id || e.originalId || '无'],
+      ['套餐周期',C.cycleOf(e)||'未登记'], ['对应账号',e.serviceAccount||'未登记'],
       ['产品及套餐', [e.product || order?.product, e.package || order?.package].filter(Boolean).join(' / ') || '—'],
       ['服务周期', e.period || order?.period || '—'], ['购买数量', e.quantity || order?.quantity || '—'],
       ['原始扣款金额', order ? C.format(order.amount) + ' 元' : '—'],
@@ -222,7 +227,7 @@
   function entryRow(db, e) {
     const order = originalOrder(db, e), original = db.entries.find(o => o.id === e.originalId && o.code === e.code);
     const product = e.product || order?.product || original?.product, plan = e.package || order?.package || original?.package;
-    return `<div class="reserve-history-row"><details class="reserve-entry" data-reserve-entry="${esc(e.id)}"><summary class="reserve-entry-columns"><span data-label="日期">${esc(e.date)}</span><span data-label="资金变动项目">${C.label(e)}</span><span data-label="产品及套餐">${esc(product || '—')}<small>${esc(plan || '')}</small></span><strong data-label="资金变动金额" class="${C.delta(e) >= 0 ? 'reserve-positive' : 'reserve-negative'}">${C.delta(e) >= 0 ? '+' : '-'}${C.format(e.amount)}</strong><span data-label="变动后余额">${C.format(e.after)}</span></summary><div class="reserve-entry-detail">${entryDetails(db, e)}</div></details><div class="reserve-row-actions">${button('entry-receipt', '查看回执', e.id)}${button(testMode ? 'edit-test-entry' : 'edit-history', '编辑', e.id, false, testMode && e.type === 'reversal')}${button(testMode ? 'delete-test-entry' : 'delete-history', '删除', e.id)}</div></div>`;
+    return `<div class="reserve-history-row"><details class="reserve-entry" data-reserve-entry="${esc(e.id)}"><summary class="reserve-entry-columns"><span data-label="日期">${esc(e.date)}</span><span data-label="资金变动项目">${C.label(e)}</span><span data-label="产品及套餐">${esc(product ? C.itemLabel({...e,product,package:plan||''}) : '—')}${e.serviceAccount?`<small class="reserve-service-account" title="${esc(e.serviceAccount)}">${esc(e.serviceAccount)}</small>`:''}</span><strong data-label="资金变动金额" class="${C.delta(e) >= 0 ? 'reserve-positive' : 'reserve-negative'}">${C.delta(e) >= 0 ? '+' : '-'}${C.format(e.amount)}</strong><span data-label="变动后余额">${C.format(e.after)}</span></summary><div class="reserve-entry-detail">${entryDetails(db, e)}</div></details><div class="reserve-row-actions">${button('entry-receipt', '查看回执', e.id)}${button(testMode ? 'edit-test-entry' : 'edit-history', '编辑', e.id, false, testMode && e.type === 'reversal')}${button(testMode ? 'delete-test-entry' : 'delete-history', '删除', e.id)}</div></div>`;
   }
   function receiptText(db) {
     if (!receiptEntryId) return `请选择一笔资金操作生成客户回执。`;
@@ -275,7 +280,7 @@
   function editTestEntry(id) {
     requireTestMode(); const e = read().entries.find(row => row.id === id && row.code === selected);
     if (!e) throw new Error('当前测试客户的流水不存在');
-    dialog('编辑测试流水', `<p>仅修改测试空间；金额变化后会校验并重算相关测试余额，失败则整笔不保存。</p>${moneyField('amount', '测试金额（元）', (e.amount / 100).toFixed(2))}${field('date', '业务日期', 'date', e.date)}${noteField(e.note)}`, '保存测试修改', { type: 'test-edit', originalId: id, expected: localStorage.getItem(TEST_KEY), space: TEST_KEY });
+    dialog('编辑测试流水', `<p>仅修改测试空间；金额变化后会校验并重算相关测试余额，失败则整笔不保存。</p>${e.type==='debit'?field('product','产品名称','text',e.product)+field('package','套餐档位','text',e.package)+cycleField(C.cycleOf(e),true)+accountField(e.serviceAccount):''}${moneyField('amount', '测试金额（元）', (e.amount / 100).toFixed(2))}${field('date', '业务日期', 'date', e.date)}${noteField(e.note)}`, '保存测试修改', { type: 'test-edit', originalId: id, expected: localStorage.getItem(TEST_KEY), space: TEST_KEY });
   }
   async function deleteTestEntry(id) {
     requireTestMode(); if (!read().entries.some(e => e.id === id && e.code === selected)) throw new Error('当前测试客户的流水不存在');
@@ -319,18 +324,18 @@
     const context = { type, code: selected, token: C.uid(), expected: localStorage.getItem(activeKey()), space: activeKey(), originalId: id };
     let body = `<p class="reserve-span-full">客户编码：<strong>${esc(selected)}</strong> · 当前余额：${C.format(C.summary(db, selected).balance)} 元</p>`;
     if (type === 'deposit') body += fundSource();
-    if (type === 'debit') body += singleDebitFields(db) + moneyField('amount','实际扣款金额（元）');
+    if (type === 'debit') body = singleDebitFields(db).replace(/<p class="reserve-muted reserve-span-full" data-reserve-price-hint><\/p>/,'') + cycleField() + moneyField('amount','实际扣款金额（元）') + accountField();
     else if (type === 'refund') {
       const orders = C.effective(db, selected).filter(e => e.type === 'debit' && C.refunded(db, e.id) < e.amount);
       if (!orders.length) throw new Error('该客户没有可售后退款的消费订单');
-      body += `<label class="reserve-span-full">关联原扣款订单<select name="originalId" data-reserve-order required>${orders.map(e => `<option value="${esc(e.id)}">${esc(e.date + ' · ' + e.product + ' ' + e.package)} · ${C.format(e.amount)} 元 · ${esc(e.id)}</option>`).join('')}</select></label><div class="reserve-span-full reserve-order-info" data-reserve-order-info></div><details class="reserve-span-full reserve-refund-tools"><summary>退款辅助计算</summary><label>退款计算方式<select name="calculation" data-reserve-calculation><option value="manual">手动填写（请先核对实际质保政策）</option><option value="half">原订单金额除以 2</option><option value="remaining">剩余服务金额再除以 2</option></select></label><div class="reserve-grid">${field('totalDays', '总服务天数', 'number', '', false, 'min="1" max="36500" step="1"')}${field('usedDays', '已使用天数', 'number', '', false, 'min="0" step="1"')}</div>${button('calculate', '按所选方式计算')}<p class="reserve-muted">按实际质保政策选择计算方式；结果四舍五入至分，累计退款受原订单金额限制。</p></details>${moneyField('amount', '本次退款金额（元，可调整）')}`;
+      body += `<label class="reserve-span-full">关联原扣款订单<select name="originalId" data-reserve-order required>${orders.map(e => `<option value="${esc(e.id)}">${esc(e.date + ' · ' + C.itemLabel(e) + (e.serviceAccount?' · '+e.serviceAccount:''))} · ${C.format(e.amount)} 元 · ${esc(e.id)}</option>`).join('')}</select></label><div class="reserve-span-full reserve-order-info" data-reserve-order-info></div><details class="reserve-span-full reserve-refund-tools"><summary>退款辅助计算</summary><label>退款计算方式<select name="calculation" data-reserve-calculation><option value="manual">手动填写（请先核对实际质保政策）</option><option value="half">原订单金额除以 2</option><option value="remaining">剩余服务金额再除以 2</option></select></label><div class="reserve-grid">${field('totalDays', '总服务天数', 'number', '', false, 'min="1" max="36500" step="1"')}${field('usedDays', '已使用天数', 'number', '', false, 'min="0" step="1"')}</div>${button('calculate', '按所选方式计算')}<p class="reserve-muted">按实际质保政策选择计算方式；结果四舍五入至分，累计退款受原订单金额限制。</p></details>${moneyField('amount', '本次退款金额（元，可调整）')}`;
     } else if (type === 'reversal') {
       const e = db.entries.find(e => e.id === id && e.code === selected); if (!e) throw new Error('流水不存在');
       body += `<p>冲正：${esc(C.label(e))} · ${C.format(e.amount)} 元<br>原流水：${esc(e.id)}</p>${field('reason', '冲正原因', 'text', '', true, 'maxlength="200"')}`;
     } else {
       body += moneyField('amount', type === 'deposit' ? '转入金额（元）' : '余额退回金额（元）');
     }
-    body += field('date', '业务发生日期', 'date', today()) + (type === 'refund' ? `<label>退款原因<input name="reason" list="reserveReasons" required maxlength="200"></label><datalist id="reserveReasons">${['账号触发风控', 'On hold', '账号封禁', '充值失败', '套餐异常', 'KYC 验证失败', '其他自定义原因'].map(r => `<option value="${r}">`).join('')}</datalist>` : '') + noteField() + (type === 'deposit' ? '<p class="reserve-span-full reserve-source-notice" data-reserve-source-notice></p>' : '') + `<div class="reserve-confirm reserve-span-full" data-reserve-confirm></div>`;
+    body += (type==='debit'?field('date','业务日期','date',today()):field('date', '业务发生日期', 'date', today())) + (type === 'refund' ? `<label>退款原因<input name="reason" list="reserveReasons" required maxlength="200"></label><datalist id="reserveReasons">${['账号触发风控', 'On hold', '账号封禁', '充值失败', '套餐异常', 'KYC 验证失败', '其他自定义原因'].map(r => `<option value="${r}">`).join('')}</datalist>` : '') + noteField() + (type==='debit'?'<p class="reserve-muted reserve-span-full" data-reserve-price-hint></p>':'') + (type === 'deposit' ? '<p class="reserve-span-full reserve-source-notice" data-reserve-source-notice></p>' : '') + `<div class="reserve-confirm reserve-span-full" data-reserve-confirm></div>`;
     dialog(type === 'debit' ? '套餐扣款' : type === 'deposit' ? '资金转入' : C.TYPES[type] || '新增预存', body, '核对并保存', context); syncPreview();
   }
   function collect(form) {
@@ -340,8 +345,7 @@
     if (ctx.type === 'deposit' && f.get('source') === 'transfer') { op.type='transfer'; op.channel='原 CRM 历史余额'; }
     if (ctx.type === 'debit') {
       const product=String(f.get('product')||'').trim(), plan=String(f.get('package')||'').trim();
-      const candidates=read().catalog.filter(c=>c.product===product && c.package===plan), configured=candidates.length===1?candidates[0]:null;
-      op.items=[{product,package:plan,period:configured?.period || '未记录',quantity:1,amount:C.cents(f.get('amount'))}];
+      op.items=[{product,package:plan,period:'未记录',billingCycle:String(f.get('billingCycle')||''),serviceAccount:String(f.get('serviceAccount')||'').trim(),quantity:1,amount:C.cents(f.get('amount'))}];
     }
     else if (ctx.type === 'refund') { op.originalId = f.get('originalId'); op.amount = C.cents(f.get('amount')); }
     else if (ctx.type !== 'reversal') op.amount = C.cents(f.get('amount'));
@@ -361,7 +365,7 @@
     try {
       const data = Object.fromEntries(new FormData(form));
       const next = ctx.type === 'opening' ? C.openAccount(db,openingValues(data,ctx)) : ctx.type === 'history-edit' ? H.edit(db,ctx.originalId,{...data,amount:C.cents(data.amount)}) : C.post(db,collect(form)), before = C.summary(db, ctx.code).balance, after = C.summary(next, ctx.type==='opening'?String(data.code).trim().toUpperCase():ctx.code).balance;
-      target.textContent = ctx.type === 'opening' ? `预计初始账户余额：¥${C.format(after)}` : ctx.type === 'history-edit' ? `原金额：${C.format(db.entries.find(e=>e.id===ctx.originalId).amount)} 元　修改后金额：${C.format(C.cents(data.amount))} 元　预计账户余额：${C.format(after)} 元` : `操作前余额：${C.format(before)} 元　本次${after >= before ? '增加' : '减少'}：${C.format(Math.abs(after - before))} 元　操作后余额：${C.format(after)} 元`;
+      target.textContent = ctx.type==='debit' ? `扣款前余额：¥${C.format(before)}　本次扣款：¥${C.format(before-after)}　扣款后预计余额：¥${C.format(after)}` : ctx.type === 'opening' ? `预计初始账户余额：¥${C.format(after)}` : ctx.type === 'history-edit' ? `原金额：${C.format(db.entries.find(e=>e.id===ctx.originalId).amount)} 元　修改后金额：${C.format(C.cents(data.amount))} 元　预计账户余额：${C.format(after)} 元` : `操作前余额：${C.format(before)} 元　本次${after >= before ? '增加' : '减少'}：${C.format(Math.abs(after - before))} 元　操作后余额：${C.format(after)} 元`;
       submit.disabled = false;
     } catch (error) { target.textContent = error.message; submit.disabled = true; }
   }
@@ -375,14 +379,14 @@
     const balances = db.customers.filter(c => scope !== 'customer' || c.code === selected).map(c => { const s = C.summary(db, c.code); return { 客户编码: c.code, 客户名称备注: c.name, 账户状态: c.status === 'active' ? '正常' : '暂停', 累计预存: s.deposit / 100, 累计历史转入: s.transfer / 100, 累计套餐扣款: s.debit / 100, 累计售后退款: s.refund / 100, 实际净消费: s.net / 100, 累计余额退回: s.withdrawal / 100, 当前余额: s.balance / 100, 初始预存日期: c.initialDate, 创建时间: c.createdAt, 最近操作时间: c.updatedAt }; });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(balances), '账户汇总');
     if (scope !== 'balances') {
-      const entries = db.entries.filter(e => scope !== 'customer' || e.code === selected).map(e => { const original = db.entries.find(o => o.id === e.originalId); return { 客户编码: e.code, 业务日期: e.date, 流水编号: e.id, 类型: C.label(e), 产品: e.product || original?.product || '', 套餐: e.package || original?.package || '', 服务周期: e.period || original?.period || '', 数量: e.quantity || '', 资金变动: C.delta(e) / 100, 变动前余额: e.before / 100, 变动后余额: e.after / 100, 退款状态: status(db, e), 关联原订单: e.originalId, 备注: e.note, 原因: e.reason, 渠道: e.channel, 创建时间: e.createdAt, 批次编号: e.batchId }; });
+      const entries = db.entries.filter(e => scope !== 'customer' || e.code === selected).map(e => { const original = db.entries.find(o => o.id === e.originalId); return { 客户编码: e.code, 业务日期: e.date, 流水编号: e.id, 类型: C.label(e), 产品: e.product || original?.product || '', 套餐: e.package || original?.package || '', 套餐周期:C.cycleOf(e), 对应账号:e.serviceAccount || '', 服务周期: e.period || original?.period || '', 数量: e.quantity || '', 资金变动: C.delta(e) / 100, 变动前余额: e.before / 100, 变动后余额: e.after / 100, 退款状态: status(db, e), 关联原订单: e.originalId, 备注: e.note, 原因: e.reason, 渠道: e.channel, 创建时间: e.createdAt, 批次编号: e.batchId }; });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entries), '资金流水');
     }
     XLSX.writeFile(wb, `${testMode ? "测试数据-" : ""}客户备用金-${scope === 'customer' ? selected : scope}-${today()}.xlsx`);
   }
   function catalogDialog() {
     const db = read();
-    dialog('维护产品与套餐', '<p>每行一个套餐：产品名称 | 套餐名称 | 服务周期 | 单份参考价（元）。不预设业务价格；配置修改不影响历史扣款。</p><textarea name="catalog" rows="12" aria-label="套餐配置">' + esc(db.catalog.map(c => [c.product, c.package, c.period, (c.price / 100).toFixed(2)].join(' | ')).join('\n')) + '</textarea>', '保存配置', { type: 'catalog', expected: localStorage.getItem(activeKey()), space: activeKey() });
+    dialog('维护产品与套餐', '<p>每行一个套餐：产品名称 | 套餐档位 | 套餐周期（月付、季付、半年付、年付） | 参考价（元）。每个周期独立一行；旧版不明周期配置可原样保留，不会自动匹配。不预设业务价格；配置修改不影响历史扣款。</p><textarea name="catalog" rows="12" aria-label="套餐配置">' + esc(db.catalog.map(c => [c.product, c.package, C.cycleOf(c)||c.period, (c.price / 100).toFixed(2)].join(' | ')).join('\n')) + '</textarea>', '保存配置', { type: 'catalog', expected: localStorage.getItem(activeKey()), space: activeKey() });
   }
   async function action(name, value, el) {
     if (name === 'close') return close();
@@ -472,15 +476,25 @@
         selectCustomer(String(data.code).trim().toUpperCase());
         savedReceipt=saved.entries.find(e=>e.token===ctx.token && e.code===selected).id;
       } else if (ctx.type === 'history-edit') {
-        requireFormalMode(); const values={amount:C.cents(data.amount),date:data.date,note:data.note,product:data.product,package:data.package};
+        requireFormalMode(); const values={amount:C.cents(data.amount),date:data.date,note:data.note,product:data.product,package:data.package,billingCycle:data.billingCycle,serviceAccount:data.serviceAccount};
         const preview=H.edit(read(),ctx.originalId,values);
         if(!confirm(`确认修改 ${ctx.code} 的这笔流水？修改后余额 ¥${C.format(C.summary(preview,ctx.code).balance)}；原始信息会保留在修改记录中。`)) { submit.disabled=false; return; }
         await commitActive(db=>H.edit(db,ctx.originalId,values),ctx.expected); receiptEntryId=''; receiptOpen=false;
       }
-      else if (ctx.type === 'test-edit') { requireTestMode(); await commitActive(db => T.edit(db, ctx.originalId, { amount: C.cents(data.amount), date: data.date, note: data.note }), ctx.expected); receiptEntryId = ''; receiptOpen = false; }
+      else if (ctx.type === 'test-edit') { requireTestMode(); await commitActive(db => T.edit(db, ctx.originalId, { ...data, amount: C.cents(data.amount) }), ctx.expected); receiptEntryId = ''; receiptOpen = false; }
       else if (ctx.type === 'customer') { await commitActive(db => C.customer(db, { ...data, edit: ctx.edit })); selected = data.code; query = ''; receiptKind = 'operation'; receiptEntryId = ''; receiptOrderId = ''; receiptWorkspace = false; receiptOpen = false; filters = {}; searchVisible = false; searchSubmitted = false; rememberCustomer(data.code); }
       else if (ctx.type === 'catalog') {
-        const rows = data.catalog.split('\n').filter(x => x.trim()).map((line, index) => { const parts = line.split('|').map(x => x.trim()); if (parts.length !== 4) throw new Error(`第 ${index + 1} 行格式错误`); return { product: parts[0], package: parts[1], period: parts[2], price: C.cents(parts[3]) }; });
+        const current=read().catalog;
+        const rows = data.catalog.split('\n').filter(x => x.trim()).map((line, index) => {
+          const parts=line.split('|').map(x=>x.trim()); if(parts.length!==4) throw new Error(`第 ${index+1} 行格式错误`);
+          const [product,plan,cycle]=parts, price=C.cents(parts[3]);
+          const old=current.find(c=>c.product===product && c.package===plan && (C.cycleOf(c)||c.period)===cycle);
+          if(!C.CYCLES.includes(cycle) && !old) throw new Error(`第 ${index+1} 行请选择月付、季付、半年付或年付；旧周期仅可原样保留`);
+          if(old && old.price===price) return old;
+          return {...(old||{}),product,package:plan,period:old?.period||cycle,...(C.CYCLES.includes(cycle)?{billingCycle:cycle}:{}),price};
+        });
+        const dimensions=rows.filter(c=>C.cycleOf(c)).map(c=>JSON.stringify([c.product,c.package,C.cycleOf(c)]));
+        if(new Set(dimensions).size!==dimensions.length) throw new Error('同一产品、套餐和周期只能配置一个参考价');
         await commitActive(db => C.catalog(db, rows), ctx.expected);
       } else {
         const op = collect(form); if(!confirmTransfer(read(),op)) { submit.disabled=false; return; }
@@ -492,7 +506,7 @@
   });
   document.addEventListener('input', event => {
     if (event.target.matches('[data-reserve-product]')) syncSingleProduct();
-    if (event.target.matches('[data-reserve-package]')) syncSinglePrice();
+    if (event.target.matches('[data-reserve-package], [data-reserve-cycle]')) syncSinglePrice();
     if (event.target.matches('[data-reserve-receipt]')) { sizeReceipt(); const status = $('[data-reserve-copy-status]'); if (status) status.textContent = '内容已修改，复制前将重新检查。'; }
     if (event.target.closest('#reserveDialog') && $('#reserveDialog').reserveContext?.type !== 'catalog') {
       if (event.target.name === 'quantity') {

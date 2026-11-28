@@ -1,6 +1,15 @@
 /* Independent append-only customer reserve ledger. Amounts are integer cents. */
 (function (root) {
   'use strict';
+  const CYCLES = ['月付','季付','半年付','年付'];
+  const cycleOf = row => row.billingCycle !== undefined ? row.billingCycle : (CYCLES.includes(row.period) ? row.period : '');
+  const itemLabel = row => `${row.product} ${row.package}` + (cycleOf(row) ? ` / ${cycleOf(row)}套餐` : '');
+  const accountOK = value => typeof value === 'string' && value.length <= 200 && (value === '' || /^[\p{L}\p{N}_.@+\-=]+$/u.test(value)) && !/备用金|密码|验证码|内部|余额|金额|订单|备注|C\d{6}|[0-9a-f]{8}-[0-9a-f-]{27}/i.test(value);
+  function validateService(row) {
+    if (row.billingCycle !== undefined && row.billingCycle !== '' && !CYCLES.includes(row.billingCycle)) fail('套餐周期无效');
+    if (row.serviceAccount !== undefined && !accountOK(row.serviceAccount)) fail('对应账号须为单行账号标识，不得含账目或内部信息');
+  }
+  const referencePrice = (db, product, plan, cycle) => { const rows=db.catalog.filter(c=>c.product===product && c.package===plan && cycleOf(c)===cycle && CYCLES.includes(cycle)); return rows.length===1?rows[0].price:undefined; };
   const TYPES = { transfer: '历史余额转入', deposit: '预存', debit: '套餐消费', refund: '售后退款', withdrawal: '余额退回', reversal: '错账冲正' };
   const fail = message => { throw new Error(message); };
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -51,7 +60,8 @@
       if (e.type === 'deposit' && typeof e.initial !== 'boolean') fail('预存类型无效');
       if (tokens.has(e.token) && e.type !== 'debit') fail('操作编号重复');
       if (tokens.has(e.token) && !replay.entries.some(x => x.token === e.token && x.type === 'debit' && x.code === e.code && x.batchId === e.batchId)) fail('扣款批次冲突');
-      if (e.type === 'debit' && (!text(e.product, 120) || !e.product.trim() || !text(e.package, 120) || !e.package.trim() || !text(e.period, 120) || !e.period.trim() || !Number.isSafeInteger(e.quantity) || e.quantity < 1 || e.quantity > 100000 || !e.batchId)) fail('套餐项目不完整');
+      if (e.type === 'debit' && (!text(e.product, 120) || !e.product.trim() || !text(e.package, 120) || !e.package.trim() || (e.period !== undefined && !text(e.period, 120)) || !Number.isSafeInteger(e.quantity) || e.quantity < 1 || e.quantity > 100000 || !e.batchId)) fail('套餐项目不完整');
+      validateService(e);
       const before = summary(replay, e.code).balance;
       const original = replay.entries.find(x => x.id === e.originalId);
       if (e.type === 'refund') {
@@ -69,6 +79,7 @@
     const catalogIds = new Set();
     for (const c of db.catalog) {
       if (!c || !text(c.id, 100) || !c.id || catalogIds.has(c.id) || !text(c.product, 120) || !c.product.trim() || !text(c.package, 120) || !c.package.trim() || !text(c.period, 120) || !c.period.trim() || !moneyOK(c.price)) fail('套餐配置无效');
+      validateService(c);
       catalogIds.add(c.id);
     }
     const logIds = new Set();
@@ -99,7 +110,7 @@
     const batchId = uid();
     for (const item of items) {
       const e = { id: uid(), token: operation.token, batchId, code: c.code, type: operation.type, date: operation.date, amount: item.amount, createdAt: stamp(), note: String(item.note || operation.note || ''), channel: String(operation.channel || ''), reason: String(operation.reason || ''), originalId: operation.originalId || '' };
-      if (e.type === 'debit') Object.assign(e, { product: item.product, package: item.package, period: item.period, quantity: item.quantity });
+      if (e.type === 'debit') Object.assign(e, { product: item.product, package: item.package, period: item.period || '未记录', quantity: item.quantity, ...(item.billingCycle !== undefined ? {billingCycle:item.billingCycle} : {}), ...(item.serviceAccount !== undefined ? {serviceAccount:String(item.serviceAccount).trim()} : {}) });
       if (e.type === 'deposit') e.initial = !next.entries.some(x => x.code === c.code && x.type === 'deposit');
       if (e.type === 'reversal') {
         const original = next.entries.find(x => x.id === e.originalId);
@@ -184,6 +195,6 @@
     lines.push(`当前可用余额：${format(balance)} 元`, `流水编号：${group.map(e => e.id).join('、')}`);
     return lines.join('\n');
   }
-  root.ReserveCore = { TYPES, empty, cents, format, uid, validate, customer, post, openAccount, transferDuplicates, catalog, merge, summary, effective, refunded, delta, label, refundAmount, receiptEntries, receipt, dateOK };
+  root.ReserveCore = { CYCLES, cycleOf, itemLabel, accountOK, validateService, referencePrice, TYPES, empty, cents, format, uid, validate, customer, post, openAccount, transferDuplicates, catalog, merge, summary, effective, refunded, delta, label, refundAmount, receiptEntries, receipt, dateOK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ReserveCore;
 })(globalThis);

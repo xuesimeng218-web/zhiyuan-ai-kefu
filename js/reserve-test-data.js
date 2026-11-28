@@ -19,6 +19,7 @@
     const next = clone(db), e = next.entries.find(row => row.id === id);
     if (!e) throw new Error('测试流水不存在');
     if (e.type === 'reversal') throw new Error('请编辑原测试流水，系统会重算关联调整');
+    if(e.type==='debit') { for(const key of ['product','package','billingCycle','serviceAccount']) if(values[key]!==undefined) e[key]=String(values[key]).trim(); }
     e.amount = values.amount; e.note = String(values.note || '');
     // A multi-item purchase remains one operation with one business date.
     next.entries.filter(row => row.code === e.code && row.batchId === e.batchId && row.token === e.token).forEach(row => { row.date = values.date; });

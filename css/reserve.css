@@ -262,3 +262,7 @@ input[data-reserve-date] { cursor: pointer; }
 .reserve-dialog [data-reserve-copy-status]:empty { display:none; }
 @media(max-width:1100px) { .reserve-account-funds { grid-template-columns:210px minmax(0,1fr); } .reserve-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } .reserve-guide li { grid-template-columns:26px 160px minmax(0,1fr); gap:8px; padding:12px 0; } }
 @media(max-width:720px) { .reserve-account-funds { grid-template-columns:1fr; } .reserve-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .reserve-guide li { grid-template-columns:24px minmax(0,1fr); gap:4px 8px; } .reserve-guide li > span { grid-column:2; } .reserve-page .reserve-maintenance-launcher { bottom:12px; right:12px; } }
+
+/* Keep per-order account identifiers inside the existing history column. */
+.reserve-service-account { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; display:block; }
+.reserve-entry-columns > [data-label="产品及套餐"] { min-width:0; overflow-wrap:anywhere; }

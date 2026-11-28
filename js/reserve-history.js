@@ -9,7 +9,9 @@
     for (const key of ['id', 'token', 'batchId']) if (typeof e[key] !== 'string' || !e[key] || e[key].length > 100) fail('回收站流水标识无效');
     for (const [key, max] of [['originalId',100],['note',500],['reason',200],['channel',120]]) if (typeof e[key] !== 'string' || e[key].length > max) fail('回收站流水资料不完整');
     for (const key of ['before','after']) if (!Number.isSafeInteger(e[key]) || e[key] < 0) fail('回收站原始余额快照无效');
-    if (e.type === 'debit' && (!['product','package','period'].every(k => typeof e[k] === 'string' && e[k].trim() && e[k].length <= 120) || !Number.isSafeInteger(e.quantity) || e.quantity < 1 || e.quantity > 100000)) fail('回收站套餐资料无效');
+    if (e.type === 'debit' && (!['product','package'].every(k => typeof e[k] === 'string' && e[k].trim() && e[k].length <= 120) || !Number.isSafeInteger(e.quantity) || e.quantity < 1 || e.quantity > 100000)) fail('回收站套餐资料无效');
+    if(e.period !== undefined && (typeof e.period !== 'string' || e.period.length>120)) fail('回收站服务周期无效');
+    C.validateService(e);
     if (e.type === 'deposit' && typeof e.initial !== 'boolean') fail('回收站预存类型无效');
     if (e.type === 'withdrawal' && !e.channel.trim()) fail('回收站退款渠道缺失');
     if (['refund','reversal'].includes(e.type) && (!e.originalId || !e.reason.trim())) fail('回收站关联或原因缺失');
@@ -74,7 +76,7 @@
     if (e.type === 'reversal' && values.amount !== e.amount) fail('冲正金额由原流水决定，请编辑原流水');
     e.amount = values.amount; e.note = String(values.note || '');
     next.entries.filter(row => row.code === e.code && row.batchId === e.batchId && row.token === e.token).forEach(row => { row.date = values.date; });
-    if (e.type === 'debit') { e.product = String(values.product ?? e.product).trim(); e.package = String(values.package ?? e.package).trim(); }
+    if (e.type === 'debit') { e.product = String(values.product ?? e.product).trim(); e.package = String(values.package ?? e.package).trim(); if(values.billingCycle !== undefined) e.billingCycle=values.billingCycle; if(values.serviceAccount !== undefined) e.serviceAccount=String(values.serviceAccount).trim(); }
     next.historyChanges.push({ id:C.uid(), at:now(), code:e.code, before, action:'编辑流水' });
     log(next,e.code,'编辑流水',{id:e.id}); return rebuild(next,e.code);
   }
