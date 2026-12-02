@@ -1,6 +1,27 @@
 /* Independent append-only customer reserve ledger. Amounts are integer cents. */
 (function (root) {
   'use strict';
+  const FUNDING_NOTES = ['已有套餐内扣除', '套餐外扣除'];
+  const CRM = { pending: '待录入', not_required: '无需录入', completed: '已录入' };
+  const crmLabel = e => CRM[e.crmStatus] || '未设置';
+  function validateCRM(e) {
+    if (e.crmStatus !== undefined && !Object.hasOwn(CRM,e.crmStatus)) fail('CRM 状态无效');
+    if (e.crmStatus === 'completed' ? !timeOK(e.crmCompletedAt) : e.crmCompletedAt !== undefined) fail('CRM 完成时间与状态不一致');
+  }
+  function validateCRMGroups(rows) {
+    const groups = new Map();
+    for (const e of rows) {
+      validateCRM(e);
+      const key=JSON.stringify([e.code,e.type,e.token,e.batchId]);
+      const state=JSON.stringify([e.crmStatus ?? null,e.crmCompletedAt ?? null]);
+      if(groups.has(key) && groups.get(key)!==state) fail('同一业务批次 CRM 状态矛盾');
+      groups.set(key,state);
+    }
+  }
+  function crmChoice(value) {
+    if (!['pending','not_required'].includes(value)) fail('请选择是否需要录入 CRM');
+    return value;
+  }
   const CYCLES = ['月付','季付','半年付','年付'];
   const cycleOf = row => row.billingCycle !== undefined ? row.billingCycle : (CYCLES.includes(row.period) ? row.period : '');
   const itemLabel = row => `${row.product} ${row.package}` + (cycleOf(row) ? ` / ${cycleOf(row)}套餐` : '');
@@ -50,6 +71,7 @@
     const replay = empty();
     for (const c of db.customers) {
       if (!c || !/^C\d{6}$/.test(c.code) || codes.has(c.code) || !text(c.name, 120) || !['active', 'paused'].includes(c.status) || !timeOK(c.createdAt) || !timeOK(c.updatedAt) || (c.initialDate && !dateOK(c.initialDate))) fail('客户编码重复或档案不完整');
+      if(c.fundingNote !== undefined && !FUNDING_NOTES.includes(c.fundingNote)) fail('资金说明无效');
       codes.add(c.code);
     }
     replay.customers = db.customers;
@@ -76,6 +98,7 @@
       if (e.before !== before || e.after !== before + delta(e) || e.after < 0 || !Number.isSafeInteger(e.after)) fail('余额不一致或余额不足');
       ids.add(e.id); tokens.add(e.token); replay.entries.push(e);
     }
+    validateCRMGroups(db.entries);
     const catalogIds = new Set();
     for (const c of db.catalog) {
       if (!c || !text(c.id, 100) || !c.id || catalogIds.has(c.id) || !text(c.product, 120) || !c.product.trim() || !text(c.package, 120) || !c.package.trim() || !text(c.period, 120) || !c.period.trim() || !moneyOK(c.price)) fail('套餐配置无效');
@@ -85,6 +108,10 @@
     const logIds = new Set();
     for (const log of db.logs) {
       if (!log || !text(log.id, 100) || !log.id || logIds.has(log.id) || !timeOK(log.at) || !text(log.action, 100) || !text(log.code, 7) || !text(log.detail, 3000)) fail('操作日志无效');
+      if(log.action==='修改 CRM 状态') {
+        let d; try { d=JSON.parse(log.detail); } catch(_) { fail('CRM 状态审计格式无效'); }
+        if(!d || !text(d.token,100) || !d.token || !text(d.batchId,100) || !d.batchId || !Object.hasOwn(TYPES,d.type) || d.type==='reversal' || !['未设置',...Object.values(CRM)].includes(d.before) || !Object.values(CRM).includes(d.after) || !timeOK(d.at)) fail('CRM 状态审计字段无效');
+      }
       logIds.add(log.id);
     }
     return db;
@@ -95,7 +122,9 @@
     const existing = next.customers.find(c => c.code === code);
     if (existing && !values.edit) fail('该客户已存在，请进入已有账户');
     if (values.edit && !existing) fail('客户不存在');
-    const row = { code, name: String(values.name || '').trim(), initialDate: values.initialDate || '', status: values.status || 'active', createdAt: existing?.createdAt || stamp(), updatedAt: stamp() };
+    if(!existing && !FUNDING_NOTES.includes(values.fundingNote)) fail('请选择资金说明');
+    const fundingNote=values.fundingNote === undefined ? existing?.fundingNote : values.fundingNote;
+    const row = { ...(fundingNote !== undefined ? {fundingNote} : {}), code, name: String(values.name || '').trim(), initialDate: values.initialDate || '', status: values.status || 'active', createdAt: existing?.createdAt || stamp(), updatedAt: stamp() };
     if (existing) Object.assign(existing, row); else next.customers.push(row);
     addLog(next, existing ? '编辑客户' : '新增客户', code, { before: db.customers.find(c => c.code === code) || null, after: row });
     return validate(next);
@@ -105,11 +134,13 @@
     if (!c) fail('请先选择客户');
     if (c.status !== 'active') fail('账户已暂停，请先编辑账户状态');
     if (!operation.token || db.entries.some(e => e.token === operation.token)) fail('该操作已提交，请勿重复提交');
+    if(operation.type !== 'reversal') crmChoice(operation.crmStatus);
     const items = operation.type === 'debit' ? operation.items : [operation];
     if (!Array.isArray(items) || !items.length || items.length > 100) fail('请填写 1–100 个消费项目');
     const batchId = uid();
     for (const item of items) {
       const e = { id: uid(), token: operation.token, batchId, code: c.code, type: operation.type, date: operation.date, amount: item.amount, createdAt: stamp(), note: String(item.note || operation.note || ''), channel: String(operation.channel || ''), reason: String(operation.reason || ''), originalId: operation.originalId || '' };
+      if(e.type !== 'reversal') e.crmStatus=operation.crmStatus;
       if (e.type === 'debit') Object.assign(e, { product: item.product, package: item.package, period: item.period || '未记录', quantity: item.quantity, ...(item.billingCycle !== undefined ? {billingCycle:item.billingCycle} : {}), ...(item.serviceAccount !== undefined ? {serviceAccount:String(item.serviceAccount).trim()} : {}) });
       if (e.type === 'deposit') e.initial = !next.entries.some(x => x.code === c.code && x.type === 'deposit');
       if (e.type === 'reversal') {
@@ -128,8 +159,8 @@
   function openAccount(db, values) {
     if (!['deposit','transfer'].includes(values.source)) fail('请选择初始资金来源');
     const code = String(values.code || '').trim().toUpperCase();
-    const next = customer(db, { code, name: values.name, status: 'active' });
-    return post(next, { type:values.source, code, amount:values.amount, date:values.date, token:values.token, note:values.note || '', channel:values.source === 'transfer' ? '原 CRM 历史余额' : '' });
+    const next = customer(db, { code, name: values.name, fundingNote:values.fundingNote, status: 'active' });
+    return post(next, { type:values.source, crmStatus:values.crmStatus, code, amount:values.amount, date:values.date, token:values.token, note:values.note || '', channel:values.source === 'transfer' ? '原 CRM 历史余额' : '' });
   }
   function transferDuplicates(db, operation) {
     if (operation.type !== 'transfer') return [];
@@ -195,6 +226,6 @@
     lines.push(`当前可用余额：${format(balance)} 元`, `流水编号：${group.map(e => e.id).join('、')}`);
     return lines.join('\n');
   }
-  root.ReserveCore = { CYCLES, cycleOf, itemLabel, accountOK, validateService, referencePrice, TYPES, empty, cents, format, uid, validate, customer, post, openAccount, transferDuplicates, catalog, merge, summary, effective, refunded, delta, label, refundAmount, receiptEntries, receipt, dateOK };
+  root.ReserveCore = { FUNDING_NOTES, CRM, crmLabel, crmChoice, validateCRM, validateCRMGroups, CYCLES, cycleOf, itemLabel, accountOK, validateService, referencePrice, TYPES, empty, cents, format, uid, validate, customer, post, openAccount, transferDuplicates, catalog, merge, summary, effective, refunded, delta, label, refundAmount, receiptEntries, receipt, dateOK };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ReserveCore;
 })(globalThis);

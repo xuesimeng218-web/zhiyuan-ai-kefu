@@ -1,3 +1,35 @@
+# 客户备用金模块：V8 本地开发验收
+
+版本标识：customer-reserve-local-v8
+
+唯一基线：V7 `19bf5f7e57cfe04cc6a4145533047e24880cf52d`
+
+开发分支：`feature/customer-reserve-v8`
+
+源码目录：独立 V8 worktree（日常本地页面已验收通过）
+
+验收日期：2026-12-01
+
+本轮仅增加客户资金说明与资金业务 CRM 人工录入状态，不开发双账户，不调整余额、退款或 V7 回执模板。字段契约、操作说明、兼容方式、测试与截图详见 [当前使用说明](customer-reserve.md#v8-当前行为2026-12-01)。以下 V7／V6 内容为稳定基线的历史记录。
+
+| 修改文件 | 用途 |
+| --- | --- |
+| js/reserve-core.js | 可选枚举字段及业务组校验；新开户与资金操作必选项；CRM 审计校验 |
+| js/reserve-history.js | CRM 状态更改、完成确认、组级审计及回收／副本校验 |
+| js/reserve.js | 标签表单与显示、CRM 表单与状态按钮、变更记录、锁及快照保存、Excel 列 |
+| js/reserve-receipt.js | 仅拦截附加的标签和 CRM 内部信息，模板保持 V7 |
+| css/reserve.css | 紧凑客户元数据与流水状态布局 |
+| tests/customer-reserve.test.cjs | 原 102 项备用金测试保留并为构造数据补显式选择；新增 18 项 V8 测试 |
+| tests/reserve-preview.cjs | V8 隔离虚拟验收服务，原种子补上必选项 |
+| tests/reserve-browser.cjs | 新增无需第三方依赖的隔离 Chrome/CDP 实际验收及截图脚本 |
+| docs/customer-reserve.md、docs/customer-reserve-release.md | 当前行为、数据契约、验收和本地边界 |
+
+149 项独立源码测试全部通过（备用金 120、既有其他回归 29），额外连同原工作区 14 项工具测试为 163 项全部通过。`git diff --check` 通过。真实 Chrome 7 组验收通过，截图与日志仅保存在仓库外的本机归档中，没有导出文件加入 Git。未验证手机、其他浏览器、真实聊天粘贴及完整知识库页面人工流程。
+
+提交范围：上述 9 个已跟踪文件修改，加 1 个新验收脚本。2026-12-02 日常页面验收通过后，按用户授权逐项暂存并提交，仅备份至 GitHub 的 `feature/customer-reserve-v8` 分支；不创建 PR、不合并、不部署，不修改 V6、V7、main、dev。没有读取或改写真实客户数据。`index.html`、历史 HTML、js/script.js、js/reserve-test-data.js 无需修改；现有通用备份与维护流程已覆盖可选字段，继续由测试验证。
+
+---
+
 # 客户备用金模块：V7 本地原型版本说明
 
 版本标识：customer-reserve-local-v7

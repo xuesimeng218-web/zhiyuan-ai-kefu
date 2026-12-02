@@ -46,6 +46,9 @@
     if (/(?:C\d{6})/i.test(scan)) issues.push('包含客户编码');
     if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(scan)) issues.push('包含流水 UUID');
     if (/密码|验证码|备用金|localStorage|IndexedDB|数据库|UUID|客户编码|流水编号|订单\s*(?:ID|编号)|内部|操作人员|操作员|操作时间|创建时间|录入时间|备注|售后原因|退款原因|token|schemaVersion|batchId|originalId|createdAt|customerCode/i.test(scan)) issues.push('包含不适合对外发送的内部术语或字段');
+    // Preserve legitimate V7 registered public fields, even when their product/account contains CRM.
+    const extra=text.split('\n').filter(line=>!expected.protectedLines.includes(line.trim())).join('\n').normalize('NFKC');
+    if(/CRM|资金说明|已有套餐内扣除|套餐外扣除|待录入|无需录入|已录入|未设置|fundingNote|crmStatus|crmCompletedAt/i.test(extra)) issues.push('包含资金说明或 CRM 内部信息');
     const known = new Map();
     const remember = (value, label) => { if (typeof value === 'string' && value.trim().length >= 2) known.set(value.trim(), label); };
     db.customers.forEach(c => remember(c.code, '客户编码'));

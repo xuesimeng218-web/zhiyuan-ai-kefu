@@ -12,8 +12,8 @@ const H = require('../js/reserve-history.js');
 const stamp = '2026-11-25';
 const clone = v => JSON.parse(JSON.stringify(v));
 const accountStorage = values => Object.fromEntries([...values].filter(([key]) => !['zy_kb_customer_reserve_recent_v1','zy_kb_customer_reserve_test_recent_v1'].includes(key)));
-function customer(code = 'C000001', db = C.empty()) { return C.customer(db, { code, name: '虚拟验收客户' }); }
-function op(db, type, props = {}, code = 'C000001') { return C.post(db, { type, code, date: stamp, token: crypto.randomUUID(), ...(type === 'withdrawal' ? { channel: '虚拟退款渠道' } : {}), ...props }); }
+function customer(code = 'C000001', db = C.empty()) { return C.customer(db, { code, name: '虚拟验收客户', fundingNote:'已有套餐内扣除' }); }
+function op(db, type, props = {}, code = 'C000001') { return C.post(db, { type, code, crmStatus:'not_required', date: stamp, token: crypto.randomUUID(), ...(type === 'withdrawal' ? { channel: '虚拟退款渠道' } : {}), ...props }); }
 function debit(amount = 50000, product = 'Claude') { return { amount, product, package: '虚拟套餐', period: '30 天', quantity: 1 }; }
 function example() {
   let db = customer(); db = op(db, 'deposit', { amount: 1800000 });
@@ -68,7 +68,7 @@ test('multiple partial refunds, full refund and over-refund / foreign-order / du
   assert.throws(() => op(db, 'refund', { originalId: order.id, amount: 1, reason: '套餐异常' }, 'C000002'), /本客户/);
   assert.equal(C.summary(db, 'C000002').balance, 0);
   assert.throws(() => op(db, 'refund', { originalId: db.entries[0].id, amount: 1, reason: '套餐异常' }), /关联/);
-  const deposit = { type: 'deposit', code: 'C000001', amount: 1, date: stamp, token: 'synthetic-same-operation' };
+  const deposit = { crmStatus:'not_required',type: 'deposit', code: 'C000001', amount: 1, date: stamp, token: 'synthetic-same-operation' };
   db = C.post(db, deposit); assert.throws(() => C.post(db, deposit), /重复/);
 });
 test('reversals retain audit trail, reject double reversal, require refund reversal before debit reversal', () => {
@@ -293,7 +293,7 @@ test('UI v2: collapsed maintenance retains all six actions and reload reads unch
 });
 
 function record(db, type, values, code = 'C000001') {
-  const operation = { type, code, date: stamp, token: crypto.randomUUID(), ...values };
+  const operation = { type, code, crmStatus:'not_required', date: stamp, token: crypto.randomUUID(), ...values };
   const next = C.post(db, operation), entries = next.entries.filter(e => e.code === code && e.token === operation.token);
   return { db: next, entries, receipt: C.receipt(next, code, entries[0].id) };
 }
@@ -369,12 +369,12 @@ test('operation receipt UI: successful submit binds returned records by token ev
   const db = customer('C000002', customer());
   const core = { ...C, post(current, operation) {
     const saved = C.post(current, operation);
-    return C.post(saved, { type: 'deposit', code: 'C000002', date: stamp, token: 'synthetic-unrelated-tail', amount: 99999 });
+    return C.post(saved, { crmStatus:'not_required',type: 'deposit', code: 'C000002', date: stamp, token: 'synthetic-unrelated-tail', amount: 99999 });
   } };
   const a = ui({ zy_kb_customer_reserve_v1: JSON.stringify(db) }, core);
   await a.test.action('select', 'C000001');
-  const form = { dataset: { reserveForm: 'operation' }, values: { date: stamp, amount: '100.00', channel: '微信', note: '' }, querySelector: () => ({ disabled: false }) };
-  a.setDialog({ reserveContext: { type: 'deposit', code: 'C000001', token: 'synthetic-current-submit', expected: a.values.get(a.api.KEY) }, remove() {} });
+  const form = { dataset: { reserveForm: 'operation' }, values: { crmStatus:'not_required',fundingNote:'套餐外扣除', date: stamp, amount: '100.00', channel: '微信', note: '' }, querySelector: () => ({ disabled: false }) };
+  a.setDialog({ reserveContext: { crmStatus:'not_required',type: 'deposit', code: 'C000001', token: 'synthetic-current-submit', expected: a.values.get(a.api.KEY) }, remove() {} });
   await a.handlers.submit[0]({ target: { closest: () => form }, preventDefault() {} });
   const stored = a.api.read(), own = stored.entries.find(e => e.token === 'synthetic-current-submit');
   assert.equal(stored.entries.at(-1).code, 'C000002');
@@ -479,7 +479,7 @@ test('test mode uses independent storage, excludes CRM and blocks direct formal 
   await a.test.action('toggle-test'); assert.match(a.host.innerHTML, /测试模式/);
   assert.equal(a.test.matches(a.test.read()).length, 0);
   await a.test.commitActive(current => customer('C000001', current));
-  await a.test.saveOperation({ type:'deposit',code:'C000001',date:stamp,token:'test-op',amount:12345 });
+  await a.test.saveOperation({ crmStatus:'not_required',type:'deposit',code:'C000001',date:stamp,token:'test-op',amount:12345 });
   assert.equal(C.summary(a.test.read(), 'C000001').balance, 12345);
   assert.equal(C.summary(a.api.read(), 'C000001').balance, 1775000);
   await assert.rejects(a.api.commit(current => op(current,'deposit',{amount:1})), /返回正式模式/);
@@ -498,7 +498,7 @@ test('test cleanup and test customer deletion never alter formal data or unrelat
   const { db } = example(), a = ui({zy_kb_customer_reserve_v1:JSON.stringify(db),zy_kb_ledger_entries_v1:'original-ledger',unrelated:'keep'});
   const formal = a.values.get(a.api.KEY); await assert.rejects(a.test.action('clear-tests'),/仅测试模式/);
   await a.test.action('toggle-test'); await a.test.commitActive(current=>customer('C000001',current));
-  await a.test.saveOperation({type:'deposit',code:'C000001',date:stamp,token:'test-deposit',amount:1000});
+  await a.test.saveOperation({crmStatus:'not_required',type:'deposit',code:'C000001',date:stamp,token:'test-deposit',amount:1000});
   await a.test.action('select','C000001'); await a.test.action('delete-test-customer'); assert.equal(a.test.read().customers.length,0);
   await a.test.commitActive(current=>customer('C000002',current)); await a.test.action('clear-tests');
   assert.equal(a.test.read().customers.length,0); assert.equal(a.test.read().entries.length,0);
@@ -508,7 +508,7 @@ test('test cleanup and test customer deletion never alter formal data or unrelat
 test('formal and test JSON backups and Excel exports never mix their data spaces', async () => {
   const { db } = example(), a = integrated(db);
   await a.test.action('toggle-test'); await a.test.commitActive(current=>customer('C000099',current));
-  await a.test.saveOperation({type:'deposit',code:'C000099',date:stamp,token:'only-test-token',amount:99900});
+  await a.test.saveOperation({crmStatus:'not_required',type:'deposit',code:'C000099',date:stamp,token:'only-test-token',amount:99900});
   await a.test.action('backup'); const backup=await a.download();
   assert.equal(backup.backupType,'zy-kb-customer-reserve-test-backup'); assert.equal(backup.reserve.customers[0].code,'C000099');
   a.test.workbook('all'); assert.match(a.excelExported().name,/测试数据/); assert.equal(a.excelExported().wb['资金流水'].length,1);
@@ -542,7 +542,7 @@ test('compact layout uses 46px search/actions, bounded history, dedicated receip
 test('test UI submit/edit/delete and in-flight mode switch guards preserve formal bytes', async () => {
   const {db,order}=example(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)}),formal=a.values.get(a.api.KEY);
   await a.test.action('toggle-test'); await a.test.commitActive(()=>db); await a.test.action('select','C000001');
-  const form={dataset:{reserveForm:'operation'},values:{amount:'600.00',date:'2026-11-24',note:'测试编辑'},querySelector:()=>({disabled:false})};
+  const form={dataset:{reserveForm:'operation'},values:{crmStatus:'not_required',fundingNote:'套餐外扣除',amount:'600.00',date:'2026-11-24',note:'测试编辑'},querySelector:()=>({disabled:false})};
   a.setDialog({reserveContext:{type:'test-edit',originalId:order.id,space:'zy_kb_customer_reserve_test_v1',expected:a.values.get('zy_kb_customer_reserve_test_v1')},remove(){}});
   await a.handlers.submit[0]({target:{closest:()=>form},preventDefault(){}});
   assert.equal(a.test.read().entries.find(e=>e.id===order.id).amount,60000);
@@ -610,8 +610,8 @@ test('round4 single debit collection honors editable actual amount and compatibl
   let db=op(customer(),'deposit',{amount:100000});db=C.catalog(db,[{product:'ChatGPT',package:'Plus',period:'30 天',price:29900}]);
   const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});
   const fields=a.test.singleDebitFields(db);assert.match(fields,/data-reserve-product/);assert.match(fields,/data-reserve-package/);assert.doesNotMatch(fields,/name="period"|name="quantity"|add-item/);
-  const operation={type:'debit',code:'C000001',date:'2026-11-24',token:'single-submit'};
-  a.setDialog({reserveContext:operation});const form={values:{product:'ChatGPT',package:'Plus',amount:'249.00',date:'2026-11-24',note:'实际成交价'}};
+  const operation={crmStatus:'not_required',type:'debit',code:'C000001',date:'2026-11-24',token:'single-submit'};
+  a.setDialog({reserveContext:operation});const form={values:{crmStatus:'not_required',fundingNote:'套餐外扣除',product:'ChatGPT',package:'Plus',amount:'249.00',date:'2026-11-24',note:'实际成交价'}};
   const collected=a.test.collect(form);assert.equal(collected.items.length,1);assert.equal(collected.items[0].quantity,1);assert.equal(collected.items[0].period,'未记录');assert.equal(collected.items[0].amount,24900);
   const saved=await a.test.saveOperation(collected);assert.equal(saved.entries.length,1);assert.equal(C.summary(saved.db,'C000001').balance,75100);assert.equal(saved.entries[0].date,'2026-11-24');
   assert.match(R.create(saved.db,'C000001',saved.entries[0].id),/^【2026年11月24日】/);
@@ -622,7 +622,7 @@ test('round4 simple deposits and withdrawals preserve reliable balances with dat
   const db=op(customer(),'deposit',{amount:1800000}),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});
   for(const type of ['deposit','withdrawal']){
     a.setDialog({reserveContext:{type,code:'C000001',token:'simple-'+type}});
-    const op=a.test.collect({values:{amount:'100.00',date:'2026-11-20',note:''}});const saved=C.post(db,op);
+    const op=a.test.collect({values:{crmStatus:'not_required',fundingNote:'套餐外扣除',amount:'100.00',date:'2026-11-20',note:''}});const saved=C.post(db,op);
     assert.equal(C.summary(saved,'C000001').balance,type==='deposit'?1810000:1790000);assert.equal(saved.entries.at(-1).date,'2026-11-20');
   }
   const source=fs.readFileSync(require.resolve('../js/reserve.js'),'utf8');assert.match(source,/field\('date', '业务发生日期', 'date', today\(\)\)/);
@@ -683,7 +683,7 @@ test('round4 JSON roundtrip preserves trash/order/revisions; old backups cannot 
 });
 test('round4 formal edit UI requires confirmation and writes the original audit snapshot',async()=>{
   const {db,order}=example(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});await a.test.action('select','C000001');
-  const form={dataset:{reserveForm:'operation'},values:{amount:'600.00',date:'2026-11-24',product:'Claude',package:'Pro',note:'修改'},querySelector:()=>({disabled:false})};
+  const form={dataset:{reserveForm:'operation'},values:{crmStatus:'not_required',fundingNote:'套餐外扣除',amount:'600.00',date:'2026-11-24',product:'Claude',package:'Pro',note:'修改'},querySelector:()=>({disabled:false})};
   const ctx={type:'history-edit',code:'C000001',originalId:order.id,space:a.api.KEY,expected:a.values.get(a.api.KEY)};
   a.setDialog({reserveContext:ctx,remove(){}});const before=a.values.get(a.api.KEY);a.context.confirm=()=>false;
   await a.handlers.submit[0]({target:{closest:()=>form},preventDefault(){}});assert.equal(a.values.get(a.api.KEY),before);
@@ -738,7 +738,7 @@ test('round5 all fund dialogs use compact grids, short notes, dates and cancel/s
 });
 function priceForm(db,type='debit') {
   const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)}), nodes={cycle:{value:'月付'},product:{value:'ChatGPT'},package:{value:'Plus'},amount:{value:'99.00'},list:{innerHTML:''},hint:{textContent:''},confirm:{textContent:''},submit:{disabled:false}};
-  const form={values:{product:'ChatGPT',package:'Plus',amount:'239.00',date:'2026-11-24',note:'仅备注变化'}};
+  const form={values:{crmStatus:'not_required',fundingNote:'套餐外扣除',product:'ChatGPT',package:'Plus',amount:'239.00',date:'2026-11-24',note:'仅备注变化'}};
   const selectors={'[name="billingCycle"]':nodes.cycle,'[name="product"]':nodes.product,'[name="package"]':nodes.package,'[name="amount"]':nodes.amount,'#reservePackageOptions':nodes.list,'[data-reserve-price-hint]':nodes.hint,'[data-reserve-confirm]':nodes.confirm,'button[type="submit"]':nodes.submit,'form':form};
   a.setDialog({reserveContext:{type,code:'C000001',token:'price-test'},querySelector:s=>selectors[s]||null});return {a,nodes,form};
 }
@@ -763,7 +763,7 @@ test('round5 historical editing retains actual original price, date and live fin
   const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});a.test.setSelected('C000001');a.test.editHistory(order.id);
   const html=a.getDialog().innerHTML;assert.match(html,/value="500.00"/);assert.match(html,/value="2026-11-25"/);assert.doesNotMatch(html,/value="999.00"|data-reserve-product|data-reserve-package/);
   assert.match(html,/data-reserve-confirm/);assert.match(a.getDialog().className,/reserve-compact-dialog/);
-  const form={values:{product:order.product,package:order.package,amount:'600.00',date:order.date,note:''}}, target={}, submit={};
+  const form={values:{crmStatus:'not_required',fundingNote:'套餐外扣除',product:order.product,package:order.package,amount:'600.00',date:order.date,note:''}}, target={}, submit={};
   a.setDialog({reserveContext:{type:'history-edit',originalId:order.id,code:order.code},querySelector:s=>s==='form'?form:s==='[data-reserve-confirm]'?target:s==='button[type="submit"]'?submit:null});
   a.test.syncPreview();assert.match(target.textContent,/原金额：500.00.*修改后金额：600.00.*17,650.00/);assert.equal(submit.disabled,false);
   form.values.amount='1.00';a.test.syncPreview();assert.equal(submit.disabled,true);assert.match(target.textContent,/退款/);assert.equal(a.api.read().entries.find(e=>e.id===order.id).amount,50000);
@@ -803,7 +803,7 @@ test('round5 optional customer/filter dates may be cleared without changing ledg
   assert.doesNotMatch(calendarUI('2026-11-20',true).popup.innerHTML,/data-calendar-clear/);
 });
 
-function opening(source='transfer',code='C000101',amount=51700) { return {code,source,amount,date:stamp,name:'第六轮虚拟客户',token:crypto.randomUUID()}; }
+function opening(source='transfer',code='C000101',amount=51700) { return {fundingNote:'套餐外扣除',crmStatus:'pending',code,source,amount,date:stamp,name:'第六轮虚拟客户',token:crypto.randomUUID()}; }
 test('round6 atomic account opening creates active customer and first real deposit together',()=>{
   const db=C.empty(), snapshot=JSON.stringify(db), values=opening('deposit'); const next=C.openAccount(db,values);
   assert.equal(next.customers.length,1);assert.equal(next.customers[0].status,'active');assert.equal(next.customers[0].initialDate,stamp);
@@ -829,7 +829,7 @@ test('round6 transfer edits, trash, restore, audit and reversals reuse existing 
   const single=C.openAccount(C.empty(),opening()), spent=op(single,'debit',{items:[debit(24900)]},'C000101');assert.throws(()=>H.remove(spent,single.entries[0].id),/余额/);assert.throws(()=>H.edit(spent,single.entries[0].id,{amount:10000,date:stamp,note:''}),/余额/);
 });
 test('round6 repeated transfer warning is scoped to customer, date, amount and source, with valid repeats allowed',()=>{
-  let db=C.openAccount(C.empty(),opening()), first=db.entries[0];const operation={type:'transfer',code:first.code,date:first.date,amount:first.amount,channel:first.channel};
+  let db=C.openAccount(C.empty(),opening()), first=db.entries[0];const operation={crmStatus:'not_required',type:'transfer',code:first.code,date:first.date,amount:first.amount,channel:first.channel};
   assert.equal(C.transferDuplicates(db,operation).length,1);
   for(const change of [{type:'deposit'},{code:'C000102'},{date:'2026-11-26'},{amount:51600},{channel:'其他历史来源'}])assert.equal(C.transferDuplicates(db,{...operation,...change}).length,0);
   const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});let asked=0;a.context.confirm=message=>{asked++;assert.match(message,/相同日期、金额及来源/);return false;};assert.equal(a.test.confirmTransfer(db,operation),false);assert.equal(asked,1);
@@ -854,7 +854,7 @@ test('round6 old/new JSON, recycle snapshots and Excel preserve separate payment
 });
 test('round6 new-customer submit atomically commits and opens exact saved receipt, failures leave no partial account',async()=>{
   const a=ui({knowledge:'保留知识库',zy_kb_ledger_entries_v1:'保留记账台'});a.test.customerDialog();const ctx=a.getDialog().reserveContext;assert.equal(ctx.type,'opening');assert.match(a.getDialog().innerHTML,/name="source"/);assert.doesNotMatch(a.getDialog().innerHTML,/name="status"/);
-  const form={dataset:{reserveForm:'operation'},values:{code:'C000101',source:'transfer',amount:'517.00',date:stamp,name:'虚拟客户'},querySelector:()=>({disabled:false})};
+  const form={dataset:{reserveForm:'operation'},values:{crmStatus:'not_required',fundingNote:'套餐外扣除',code:'C000101',source:'transfer',amount:'517.00',date:stamp,name:'虚拟客户'},querySelector:()=>({disabled:false})};
   a.setDialog({reserveContext:ctx,remove(){}});a.fail(true);await a.handlers.submit[0]({target:{closest:()=>form},preventDefault(){}});assert.equal(a.values.has(a.api.KEY),false);a.fail(false);
   a.setDialog({reserveContext:ctx,remove(){}});await a.handlers.submit[0]({target:{closest:()=>form},preventDefault(){}});
   const db=a.api.read(), own=db.entries.find(e=>e.token===ctx.token);assert.equal(db.customers.length,1);assert.equal(db.entries.length,1);assert.equal(own.code,'C000101');assert.equal(a.getDialog().reserveContext.type,'receipt');assert.ok(a.getDialog().innerHTML.includes(`value="${own.id}" selected`));assert.match(a.host.innerHTML,/¥517.00/);assert.equal(a.values.get('knowledge'),'保留知识库');assert.equal(a.values.get('zy_kb_ledger_entries_v1'),'保留记账台');
@@ -862,13 +862,13 @@ test('round6 new-customer submit atomically commits and opens exact saved receip
 });
 test('round6 existing customer funding source collection and cancelled duplicate warning cannot write',async()=>{
   const db=C.openAccount(C.empty(),opening()), a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});await a.test.action('select','C000101');a.test.operation('deposit');const ctx=a.getDialog().reserveContext;
-  const form={dataset:{reserveForm:'operation'},values:{source:'transfer',amount:'517.00',date:stamp,note:'仅虚拟备注'},querySelector:()=>({disabled:false})};a.setDialog({reserveContext:ctx,remove(){}});
+  const form={dataset:{reserveForm:'operation'},values:{crmStatus:'not_required',fundingNote:'套餐外扣除',source:'transfer',amount:'517.00',date:stamp,note:'仅虚拟备注'},querySelector:()=>({disabled:false})};a.setDialog({reserveContext:ctx,remove(){}});
   assert.equal(a.test.collect(form).type,'transfer');assert.equal(a.test.collect(form).channel,'原 CRM 历史余额');const before=a.values.get(a.api.KEY);a.context.confirm=()=>false;await a.handlers.submit[0]({target:{closest:()=>form},preventDefault(){}});assert.equal(a.values.get(a.api.KEY),before);
   a.context.confirm=()=>true;await a.handlers.submit[0]({target:{closest:()=>form},preventDefault(){}});assert.equal(C.summary(a.api.read(),'C000101').transfer,103400);
 });
 test('round6 combined opening and both funding types remain isolated in test mode and clear safely',async()=>{
   const formal=C.openAccount(C.empty(),opening()), a=ui({zy_kb_customer_reserve_v1:JSON.stringify(formal),zy_kb_ledger_entries_v1:'收入不变'}), before=a.values.get(a.api.KEY);
-  await a.test.action('toggle-test');await a.test.commitActive(db=>C.openAccount(db,opening('deposit')));await a.test.saveOperation({type:'transfer',code:'C000101',date:stamp,amount:20000,token:crypto.randomUUID(),channel:'原 CRM 历史余额'});
+  await a.test.action('toggle-test');await a.test.commitActive(db=>C.openAccount(db,opening('deposit')));await a.test.saveOperation({crmStatus:'not_required',type:'transfer',code:'C000101',date:stamp,amount:20000,token:crypto.randomUUID(),channel:'原 CRM 历史余额'});
   assert.equal(C.summary(a.test.read(),'C000101').balance,71700);assert.equal(C.summary(a.api.read(),'C000101').balance,51700);assert.equal(a.values.get(a.api.KEY),before);
   await a.test.action('clear-tests');assert.equal(a.test.read().entries.length,0);assert.equal(a.values.get(a.api.KEY),before);assert.equal(a.values.get('zy_kb_ledger_entries_v1'),'收入不变');
 });
@@ -986,4 +986,145 @@ test('round7 registered email containing a field-name substring stays public; ad
     assert.equal(R.check(db,e.code,e.id,text).ok,true);
     assert.equal(R.check(db,e.code,e.id,text+'\n内部订单编号：secret').ok,false);
   }
+});
+
+// V8: explicit choices, optional legacy fields and operation-level CRM metadata.
+test('V8 customer choice is required for new accounts; legacy reads do not migrate',()=>{
+  assert.throws(()=>C.customer(C.empty(),{code:'C000001'}),/请选择资金说明/);
+  const {db}=example(), legacy=clone(db); delete legacy.customers[0].fundingNote;
+  legacy.entries.forEach(e=>delete e.crmStatus); const raw=JSON.stringify(legacy);
+  const a=ui({zy_kb_customer_reserve_v1:raw});a.test.setSelected('C000001');a.test.render();
+  assert.match(a.host.innerHTML,/资金说明：未设置/);assert.match(a.host.innerHTML,/CRM：未设置/);
+  a.test.workbook('all');assert.equal(a.exported().wb['资金流水'][0].CRM状态,'未设置');
+  assert.equal(op(legacy,'deposit',{amount:100,crmStatus:'pending'}).entries.at(-1).crmStatus,'pending');
+  assert.equal(C.customer(legacy,{...legacy.customers[0],edit:true,fundingNote:'套餐外扣除'}).customers[0].fundingNote,'套餐外扣除');
+  assert.equal(a.values.get(a.api.KEY),raw);assert.deepEqual(H.merge(C.empty(),legacy),legacy);
+});
+test('V8 editing customer labels retains notes and all money, refund and receipt behavior',()=>{
+  const {db,order}=example(), before=R.create(db,'C000001',order.id);
+  const next=C.customer(db,{...db.customers[0],edit:true,fundingNote:'套餐外扣除'});
+  assert.equal(next.customers[0].name,db.customers[0].name);assert.deepEqual(next.entries,db.entries);
+  assert.deepEqual(C.summary(next,'C000001'),C.summary(db,'C000001'));assert.equal(C.refunded(next,order.id),25000);
+  assert.equal(R.create(next,'C000001',order.id),before);
+  const log=JSON.parse(next.logs.at(-1).detail);assert.equal(log.before.fundingNote,'已有套餐内扣除');assert.equal(log.after.fundingNote,'套餐外扣除');
+  const a=ui({zy_kb_customer_reserve_v1:JSON.stringify(next)});a.test.setSelected('C000001');a.test.render();assert.match(a.host.innerHTML,/资金说明：套餐外扣除/);assert.match(a.host.innerHTML,/名称或备注：虚拟验收客户/);
+});
+test('V8 every money creation requires pending or not_required; completion cannot be forged on creation',()=>{
+  const {db,order}=example();
+  const cases=[{type:'deposit',amount:100},{type:'transfer',amount:100},{type:'debit',items:[debit(100)]},{type:'refund',originalId:order.id,amount:100,reason:'虚拟原因'},{type:'withdrawal',amount:100,channel:'虚拟渠道'}];
+  for(const props of cases) {
+    for(const crmStatus of [undefined,'','completed','bad',null]) assert.throws(()=>C.post(db,{code:order.code,date:stamp,token:C.uid(),...props,crmStatus}),/请选择是否需要录入 CRM/);
+    for(const crmStatus of ['pending','not_required']) assert.equal(C.post(db,{code:order.code,date:stamp,token:C.uid(),...props,crmStatus}).entries.at(-1).crmStatus,crmStatus);
+  }
+});
+test('V8 opening choices are atomic and independent of source or customer funding note',()=>{
+  const db=C.empty(),raw=JSON.stringify(db);
+  for(const fundingNote of C.FUNDING_NOTES) for(const source of ['deposit','transfer']) for(const crmStatus of ['pending','not_required']) {
+    const values={...opening(source),fundingNote,crmStatus}, next=C.openAccount(db,values);
+    assert.equal(next.customers[0].fundingNote,fundingNote);assert.equal(next.entries[0].crmStatus,crmStatus);
+    for(const bad of [{fundingNote:undefined},{crmStatus:undefined},{crmStatus:'completed'},{amount:0}])assert.throws(()=>C.openAccount(db,{...values,...bad}));
+  }
+  assert.equal(JSON.stringify(db),raw);
+});
+test('V8 new forms never preselect CRM and invalid collection retains input',()=>{
+  const {db}=example(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)});a.test.setSelected('C000001');
+  for(const type of ['deposit','debit','refund','withdrawal']) {
+    a.test.operation(type);const html=a.getDialog().innerHTML;
+    assert.match(html,/是否需要录入 CRM/);assert.match(html,/<option value="">请选择是否需要录入 CRM<\/option>/);assert.doesNotMatch(html,/<option value="(?:pending|not_required)" selected/);
+    const form={values:{amount:'1.23',date:stamp,note:'保留草稿',product:'Claude',package:'Pro'}};const original=clone(form.values);
+    assert.throws(()=>a.test.collect(form),/请选择是否需要录入 CRM/);assert.deepEqual(form.values,original);
+  }
+  a.test.customerDialog();assert.match(a.getDialog().innerHTML,/请选择资金说明/);assert.match(a.getDialog().innerHTML,/请选择是否需要录入 CRM/);
+});
+test('V8 status completion and all corrections audit exact before/after without money changes',()=>{
+  const {db,order}=example();let next=H.setCRM(db,order.id,'pending');
+  next=H.setCRM(next,order.id,'completed',true);assert.equal(next.entries.find(e=>e.id===order.id).crmStatus,'completed');assert.ok(next.entries.find(e=>e.id===order.id).crmCompletedAt);
+  next=H.setCRM(next,order.id,'pending');assert.equal(next.entries.find(e=>e.id===order.id).crmCompletedAt,undefined);
+  next=H.setCRM(next,order.id,'not_required');
+  assert.equal(next.entries.length,db.entries.length);assert.deepEqual(C.summary(next,order.code),C.summary(db,order.code));
+  next.entries.forEach((e,i)=>{const row=clone(e);delete row.crmStatus;delete row.crmCompletedAt;const original=clone(db.entries[i]);delete original.crmStatus;assert.deepEqual(row,original);});
+  const logs=next.logs.filter(l=>l.action==='修改 CRM 状态');assert.equal(logs.length,4);assert.equal(next.historyChanges.length,4);
+  assert.deepEqual(logs.map(l=>[JSON.parse(l.detail).before,JSON.parse(l.detail).after]),[['无需录入','待录入'],['待录入','已录入'],['已录入','待录入'],['待录入','无需录入']]);
+  assert.equal(H.setCRM(next,order.id,'not_required'),next);assert.throws(()=>H.setCRM(next,order.id,'completed',true),/请先/);assert.throws(()=>H.setCRM(next,order.id,'completed'),/请先/);
+});
+test('V8 legacy unset status can be corrected explicitly without guessing',()=>{
+  const {db,order}=example();db.entries.forEach(e=>delete e.crmStatus);
+  assert.equal(C.crmLabel(db.entries.find(e=>e.id===order.id)),'未设置');
+  for(const status of ['pending','not_required']) {const next=H.setCRM(db,order.id,status);assert.equal(next.entries.find(e=>e.id===order.id).crmStatus,status);assert.equal(JSON.parse(next.logs.at(-1).detail).before,'未设置');}
+});
+test('V8 multi-item operations stay consistent and independent operations and refunds stay separate',()=>{
+  let db=op(customer(),'deposit',{amount:100000});db=op(db,'debit',{items:[debit(10000),debit(20000)]});
+  const group=db.entries.slice(1);db=op(db,'debit',{items:[debit(5000)]});const other=db.entries.at(-1);other.batchId=group[0].batchId;assert.doesNotThrow(()=>H.validate(db));
+  db=op(db,'refund',{originalId:group[0].id,amount:1000,reason:'虚拟退款',crmStatus:'pending'});const refund=db.entries.at(-1);
+  db=H.setCRM(db,group[1].id,'pending');db=H.setCRM(db,group[0].id,'completed',true);
+  const rows=group.map(e=>db.entries.find(row=>row.id===e.id));assert.equal(rows[0].crmCompletedAt,rows[1].crmCompletedAt);assert.ok(rows.every(e=>e.crmStatus==='completed'));
+  assert.equal(db.entries.find(e=>e.id===other.id).crmStatus,'not_required');assert.equal(db.entries.find(e=>e.id===refund.id).crmStatus,'pending');
+  const invalid=clone(db);invalid.entries[2].crmStatus='pending';delete invalid.entries[2].crmCompletedAt;assert.throws(()=>H.validate(invalid),/批次 CRM 状态矛盾/);
+});
+test('V8 status changes use storage locks and snapshots; failures and concurrent changes preserve saved state',async()=>{
+  const {db,order}=example(),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(db)}),raw=a.values.get(a.api.KEY);
+  a.fail(true);await assert.rejects(a.test.commitActive(current=>H.setCRM(current,order.id,'pending'),raw),/quota/);assert.equal(a.values.get(a.api.KEY),raw);a.fail(false);
+  const first=a.test.commitActive(current=>H.setCRM(current,order.id,'pending'),raw);
+  await assert.rejects(a.test.commitActive(current=>H.setCRM(current,order.id,'not_required'),raw),/正在保存/);await first;
+  await assert.rejects(a.test.commitActive(current=>H.setCRM(current,order.id,'completed',true),raw),/其他窗口/);
+  assert.equal(a.api.read().entries.length,db.entries.length);assert.equal(a.clipboard(),undefined);
+});
+test('V8 editing, reversal, recycling and restoration retain labels and completed CRM data',()=>{
+  let {db,order}=example();db=H.setCRM(H.setCRM(db,order.id,'pending'),order.id,'completed',true);
+  const row=clone(db.entries.find(e=>e.id===order.id));
+  db=H.edit(db,order.id,{amount:row.amount,date:row.date,note:row.note});assert.deepEqual(db.entries.find(e=>e.id===order.id),row);
+  db=H.remove(db,order.id);assert.deepEqual(db.recycleBin[0].entries.find(e=>e.id===order.id),row);
+  db=H.restore(db,db.recycleBin[0].id);assert.deepEqual(db.entries.find(e=>e.id===order.id),row);
+  const refund=db.entries.find(e=>e.type==='refund');db=op(db,'reversal',{originalId:refund.id,reason:'虚拟冲正'});db=op(db,'reversal',{originalId:order.id,reason:'虚拟冲正'});
+  assert.deepEqual(db.entries.find(e=>e.id===order.id),row);assert.equal(db.entries.at(-1).crmStatus,undefined);
+  assert.equal(db.customers[0].fundingNote,'已有套餐内扣除');
+});
+test('V8 JSON roundtrip and duplicate restore preserve metadata and audit; conflicts are rejected atomically',()=>{
+  const {db,order}=example(), changed=H.setCRM(db,order.id,'pending'), removed=H.remove(changed,order.id);
+  for(const source of [changed,removed]) {const next=H.merge(C.empty(),clone(source));assert.deepEqual(next,source);assert.deepEqual(H.merge(next,clone(source)),next);}
+  assert.throws(()=>H.merge(db,changed),/冲突/);assert.equal(db.entries.find(e=>e.id===order.id).crmStatus,'not_required');
+});
+test('V8 invalid enums, incompatible completion times and archived state contradictions reject backups',()=>{
+  const {db,order}=example();
+  for(const bad of ['bad','',null,'__proto__']) {const copy=clone(db);copy.customers[0].fundingNote=bad;assert.throws(()=>H.merge(C.empty(),copy),/资金说明/);}
+  for(const patch of [{crmStatus:'bad'},{crmStatus:null},{crmStatus:'completed'},{crmCompletedAt:stamp},{crmStatus:'completed',crmCompletedAt:'bad'}]) {
+    const copy=clone(db);Object.assign(copy.entries[1],patch);assert.throws(()=>H.validate(copy),/CRM/);
+    const removed=H.remove(db,order.id);Object.assign(removed.recycleBin[0].entries[0],patch);assert.throws(()=>H.validate(removed),/CRM/);
+    const edited=H.edit(db,order.id,{amount:order.amount,date:order.date});Object.assign(edited.historyChanges[0].before[0],patch);assert.throws(()=>H.validate(edited),/CRM/);
+  }
+  let multi=op(op(customer(),'deposit',{amount:100000}),'debit',{items:[debit(100),debit(200)]});multi=H.remove(multi,multi.entries[1].id);multi.recycleBin[0].entries[0].crmStatus='pending';assert.throws(()=>H.validate(multi),/批次 CRM/);
+});
+test('V8 actual Excel binary contains labels, CRM statuses and completion time as distinct text columns',()=>{
+  const {db,order}=example(),next=H.setCRM(H.setCRM(db,order.id,'pending'),order.id,'completed',true),a=ui({zy_kb_customer_reserve_v1:JSON.stringify(next)});
+  const XLSX=require('../vendor/ledger-import/xlsx-0.20.3.min.js');let binary;
+  a.context.XLSX={...XLSX,writeFile:wb=>{binary=XLSX.write(wb,{type:'buffer',bookType:'xlsx'});}};a.test.workbook('all');
+  const wb=XLSX.read(binary,{type:'buffer'}),customers=XLSX.utils.sheet_to_json(wb.Sheets['账户汇总']),rows=XLSX.utils.sheet_to_json(wb.Sheets['资金流水']);
+  assert.equal(customers[0].资金说明,'已有套餐内扣除');const e=rows.find(e=>e.流水编号===order.id);assert.equal(e.CRM状态,'已录入');assert.equal(e.CRM完成时间,next.entries[1].crmCompletedAt);assert.equal(e.业务日期,stamp);assert.equal(e.资金说明,'已有套餐内扣除');assert.equal(e.资金变动,-500);
+});
+test('V8 internal metadata stays out of unchanged V7 receipts and copy rejects injected fields',()=>{
+  let {db,order}=example();const before=db.entries.map(e=>R.create(db,e.code,e.id));db=H.setCRM(H.setCRM(db,order.id,'pending'),order.id,'completed',true);
+  db.entries.forEach((e,i)=>{const receipt=R.create(db,e.code,e.id);assert.equal(receipt,before[i]);assert.equal(R.check(db,e.code,e.id,receipt).ok,true);assert.doesNotMatch(receipt,/CRM|资金说明|已有套餐内扣除|待录入|已录入/);});
+  const e=db.entries[0],receipt=R.create(db,e.code,e.id);for(const internal of ['资金说明：已有套餐内扣除','CRM：已录入','crmStatus: pending','无需录入','CRM 完成时间']) assert.equal(R.check(db,e.code,e.id,receipt+'\n\n'+internal).ok,false);
+});
+test('V8 formal and test CRM state and audit remain isolated and test clear preserves formal bytes',async()=>{
+  const {db,order}=example(),raw=JSON.stringify(db),a=ui({zy_kb_customer_reserve_v1:raw,zy_kb_customer_reserve_test_v1:raw});
+  a.test.switchMode(true);await a.test.commitActive(current=>H.setCRM(current,order.id,'pending'));assert.equal(a.values.get(a.api.KEY),raw);
+  await a.test.action('clear-tests');assert.equal(a.values.get(a.api.KEY),raw);assert.equal(a.test.read().entries.length,0);
+});
+test('V8 maximum legacy batch records a complete parseable audit and preserves each item',()=>{
+  let db=op(customer(),'deposit',{amount:100000});db=op(db,'debit',{items:Array.from({length:100},()=>debit(100))});
+  db=H.setCRM(db,db.entries[1].id,'pending');const detail=JSON.parse(db.logs.at(-1).detail);
+  assert.equal(detail.batchId,db.entries[1].batchId);assert.equal(detail.token,db.entries[1].token);assert.equal(db.historyChanges[0].before.length,100);assert.ok(db.entries.slice(1).every(e=>e.crmStatus==='pending'));
+  db=H.setCRM(db,db.entries[1].id,'completed',true);assert.equal(new Set(db.entries.slice(1).map(e=>e.crmCompletedAt)).size,1);assert.doesNotThrow(()=>H.merge(C.empty(),clone(db)));
+  for(const bad of ['{',JSON.stringify({token:'x',batchId:'x',type:'debit',before:'bad',after:'pending',at:stamp})]) {const copy=clone(db);copy.logs.at(-1).detail=bad;assert.throws(()=>H.validate(copy),/CRM 状态审计/);}
+});
+test('V8 CRM guard preserves legitimate V7 public product and account wording',()=>{
+  let db=op(customer(),'deposit',{amount:100000});db=op(db,'debit',{items:[{...debit(100),'product':'CRM 服务',serviceAccount:'crm@example.invalid'}]});
+  const e=db.entries.at(-1),text=R.create(db,e.code,e.id);assert.equal(R.check(db,e.code,e.id,text).ok,true);assert.match(text,/CRM 服务/);assert.match(text,/crm@example.invalid/);
+});
+test('V8 composite knowledge backup and test JSON preserve completed state, labels and audit',async()=>{
+  const {db,order}=example(),source=H.setCRM(H.setCRM(db,order.id,'pending'),order.id,'completed',true);
+  const a=integrated(source);a.context.exportData();const backup=a.exported();assert.deepEqual(backup.reserve,source);
+  const fresh=integrated(undefined,backup);await fresh.import();assert.deepEqual(clone(fresh.api.read()),source);
+  await a.test.action('toggle-test');await a.test.commitActive(()=>source);await a.test.action('backup');const testBackup=await a.download();assert.equal(testBackup.backupType,'zy-kb-customer-reserve-test-backup');assert.deepEqual(testBackup.reserve,source);
 });

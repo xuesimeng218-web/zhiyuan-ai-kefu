@@ -56,6 +56,30 @@
   const field = (name, label, type = 'text', value = '', required = true, extra = '') => `<label>${label}<input name="${name}" type="${type === 'date' ? 'text' : type}" ${type === 'date' ? 'data-reserve-date readonly placeholder="YYYY-MM-DD"' : ''} value="${esc(value)}" ${required ? 'required' : ''} ${extra}></label>`;
   const moneyField = (name, label, value = '') => field(name, label, 'number', value, true, 'min="0.01" max="1000000000" step="0.01"');
   const noteField = (value = '') => `<label class="reserve-span-full">内部备注（选填）<textarea name="note" rows="1" maxlength="500">${esc(value)}</textarea></label>`;
+  const fundingField = (value='') => `<label>资金说明<select name="fundingNote" required><option value="">请选择资金说明</option>${C.FUNDING_NOTES.map(v=>`<option${v===value?' selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+  const crmField = () => `<label>是否需要录入 CRM<select name="crmStatus" required autocomplete="off"><option value="">请选择是否需要录入 CRM</option><option value="pending">需要</option><option value="not_required">不需要</option></select></label>`;
+  function crmDialog(id) {
+    const db=read(), e=db.entries.find(e=>e.id===id && e.code===selected);
+    if(!e || e.type==='reversal') throw new Error('请选择原资金业务操作');
+    dialog('编辑 CRM 状态',`<p>当前：${esc(C.crmLabel(e))}。仅记录人工处理状态，不连接 CRM。</p><label>改为<select name="crmStatus" required><option value="">请选择</option><option value="pending">待录入</option><option value="not_required">无需录入</option></select></label>`, '保存状态', {type:'crm-edit',originalId:id,expected:localStorage.getItem(activeKey()),space:activeKey()});
+  }
+  async function completeCRM(id) {
+    const expected=localStorage.getItem(activeKey()), e=read().entries.find(e=>e.id===id && e.code===selected);
+    if(!e) throw new Error('当前客户流水不存在');
+    if(!confirm('请确认本次业务已在 CRM 中人工录入。标记只更新本地状态，不会向 CRM 写入数据。')) return;
+    await commitActive(db=>H.setCRM(db,id,'completed',true),expected); render(); notify('已标记录入 CRM');
+  }
+  function crmHistory(id) {
+    const db=read(), e=db.entries.find(e=>e.id===id && e.code===selected); if(!e) throw new Error('当前客户流水不存在');
+    const logs=db.logs.filter(log=>{
+      if(log.action!=='修改 CRM 状态' || log.code!==selected) return false;
+      const d=JSON.parse(log.detail); return d.token===e.token && d.batchId===e.batchId && d.type===e.type;
+    });
+    dialog('CRM 状态变更记录',`<p>当前：${esc(C.crmLabel(e))} · 操作人员：未记录</p>${logs.length?logs.map(log=>{const d=JSON.parse(log.detail);return `<p>${esc(displayTime(log.at))} · ${esc(d.before)} → ${esc(d.after)}</p>`;}).join(''):'<p>暂无状态变更记录</p>'}`);
+  }
+  function crmActions(e) {
+    return `<div class="reserve-crm-actions">${e.type==='reversal'?`<span class="reserve-crm-status">CRM：${esc(C.crmLabel(e))}</span>`:button('crm-edit',`CRM：${esc(C.crmLabel(e))} ▾`,e.id)+(e.crmStatus==='pending'?button('crm-complete','标记已录入 CRM',e.id):'')}</div>`;
+  }
   function status(db, e) {
     if (db.entries.some(r => r.type === 'reversal' && r.originalId === e.id)) return '已冲正';
     if (e.type !== 'debit') return '—';
@@ -190,7 +214,7 @@
   }
   function account(db, c) {
     const s = C.summary(db, selected), list = filtered(db);
-    return `<section class="reserve-card reserve-account"><div class="reserve-account-compact-title"><strong>${esc(c.code)}</strong>${stateBadge(db, c.code)}${button('edit','编辑客户资料')}</div>
+    return `<section class="reserve-card reserve-account"><div class="reserve-account-compact-title"><div class="reserve-customer-identity"><strong>${esc(c.code)}</strong><small>资金说明：${esc(c.fundingNote || '未设置')}</small>${c.name?`<small class="reserve-customer-note">名称或备注：${esc(c.name)}</small>`:''}</div>${stateBadge(db, c.code)}${button('edit','编辑客户资料')}</div>
       <div class="reserve-account-funds"><div class="reserve-balance"><span>当前账户余额</span><strong>¥${C.format(s.balance)}</strong></div><div class="reserve-summary">${[['deposit', '累计实际预存'], ['transfer', '累计历史转入'], ['debit', '累计扣款'], ['refund', '累计售后退款'], ['net', '实际净消费']].map(([k, label]) => `<article><span>${label}</span><strong>¥${C.format(s[k])}</strong></article>`).join('')}</div></div>${accountState(db,c.code).key === 'settled' ? '<span class="reserve-muted">历史记录完整保留，可继续追加预存。</span>' : ''}${c.status === 'paused' ? '<p class="reserve-muted">账户已暂停，请点击账户信息区的编辑客户资料后恢复。</p>' : ''}</section>
       <section class="reserve-operations" aria-label="资金操作">${button('deposit', '<span class="reserve-operation-icon" aria-hidden="true">＋</span>资金转入', '', true)}${button('debit', '<span class="reserve-operation-icon" aria-hidden="true">−</span>套餐扣款')}${button('refund', '<span class="reserve-operation-icon" aria-hidden="true">＋</span>售后退款')}${button('withdrawal', '<span class="reserve-operation-icon" aria-hidden="true">−</span>余额退回')}${button('open-receipts', '<span class="reserve-operation-icon" aria-hidden="true">▤</span>客户回执')}</section>
       <section class="reserve-card reserve-history"><header><div><h2>历史资金流水</h2><p class="reserve-muted">共 ${list.length} 条 · 按业务日期倒序 · 点击记录展开详情</p></div></header><details class="reserve-filter-panel"${Object.values(filters).some(Boolean) ? ' open' : ''}><summary>筛选资金流水</summary><form data-reserve-form="filter" class="reserve-filter">${field('from', '开始日期', 'date', filters.from, false)}${field('to', '结束日期', 'date', filters.to, false)}${field('product', '产品名称', 'text', filters.product, false)}${field('package', '套餐名称', 'text', filters.package, false)}${field('serviceAccount','对应账号','text',filters.serviceAccount,false)}<label>资金类型<select name="type"><option value="">全部类型</option>${[...Object.entries(C.TYPES), ['initial-deposit', '初始预存'], ['additional-deposit', '追加预存']].map(([k, v]) => `<option value="${k}"${filters.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><div class="reserve-filter-actions"><button class="btn primary">筛选</button>${button('clear-filter', '清除')}</div></form></details>
@@ -220,14 +244,14 @@
       ['变动前余额', C.format(e.before) + ' 元'], ['变动后余额', C.format(e.after) + ' 元'],
       ['退款状态', status(db, e.type === 'refund' && order ? order : e)],
       ['售后 / 冲正原因', e.reason || '—'], ['备注', e.note || '—'], ['收付款渠道', e.channel || '—'],
-      ['直接关联流水', original?.id || '无'], ['操作批次', e.batchId],
+      ['CRM 状态', C.crmLabel(e)], ['CRM 完成时间', displayTime(e.crmCompletedAt)], ['直接关联流水', original?.id || '无'], ['操作批次', e.batchId],
     ];
-    return `<dl class="reserve-entry-facts">${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="reserve-actions">${button('entry-receipt', '生成客户回执', e.id)}${testMode ? (e.type !== 'reversal' ? button('edit-test-entry', '编辑测试流水', e.id) : '') + button('delete-test-entry', '删除测试流水', e.id) : ''}${order && order.id !== e.id ? button('detail', '查看原始消费订单', order.id) : ''}${e.type !== 'reversal' && status(db, e) !== '已冲正' ? button('reversal', '错账冲正', e.id) : ''}</div>`;
+    return `<dl class="reserve-entry-facts">${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="reserve-actions">${button('crm-history', 'CRM 状态变更记录', e.id)}${button('entry-receipt', '生成客户回执', e.id)}${testMode ? (e.type !== 'reversal' ? button('edit-test-entry', '编辑测试流水', e.id) : '') + button('delete-test-entry', '删除测试流水', e.id) : ''}${order && order.id !== e.id ? button('detail', '查看原始消费订单', order.id) : ''}${e.type !== 'reversal' && status(db, e) !== '已冲正' ? button('reversal', '错账冲正', e.id) : ''}</div>`;
   }
   function entryRow(db, e) {
     const order = originalOrder(db, e), original = db.entries.find(o => o.id === e.originalId && o.code === e.code);
     const product = e.product || order?.product || original?.product, plan = e.package || order?.package || original?.package;
-    return `<div class="reserve-history-row"><details class="reserve-entry" data-reserve-entry="${esc(e.id)}"><summary class="reserve-entry-columns"><span data-label="日期">${esc(e.date)}</span><span data-label="资金变动项目">${C.label(e)}</span><span data-label="产品及套餐">${esc(product ? C.itemLabel({...e,product,package:plan||''}) : '—')}${e.serviceAccount?`<small class="reserve-service-account" title="${esc(e.serviceAccount)}">${esc(e.serviceAccount)}</small>`:''}</span><strong data-label="资金变动金额" class="${C.delta(e) >= 0 ? 'reserve-positive' : 'reserve-negative'}">${C.delta(e) >= 0 ? '+' : '-'}${C.format(e.amount)}</strong><span data-label="变动后余额">${C.format(e.after)}</span></summary><div class="reserve-entry-detail">${entryDetails(db, e)}</div></details><div class="reserve-row-actions">${button('entry-receipt', '查看回执', e.id)}${button(testMode ? 'edit-test-entry' : 'edit-history', '编辑', e.id, false, testMode && e.type === 'reversal')}${button(testMode ? 'delete-test-entry' : 'delete-history', '删除', e.id)}</div></div>`;
+    return `<div class="reserve-history-row"><details class="reserve-entry" data-reserve-entry="${esc(e.id)}"><summary class="reserve-entry-columns"><span data-label="日期">${esc(e.date)}</span><span data-label="资金变动项目">${C.label(e)}</span><span data-label="产品及套餐">${esc(product ? C.itemLabel({...e,product,package:plan||''}) : '—')}${e.serviceAccount?`<small class="reserve-service-account" title="${esc(e.serviceAccount)}">${esc(e.serviceAccount)}</small>`:''}</span><strong data-label="资金变动金额" class="${C.delta(e) >= 0 ? 'reserve-positive' : 'reserve-negative'}">${C.delta(e) >= 0 ? '+' : '-'}${C.format(e.amount)}</strong><span data-label="变动后余额">${C.format(e.after)}</span></summary><div class="reserve-entry-detail">${entryDetails(db, e)}</div></details><div class="reserve-row-actions">${crmActions(e)}${button('entry-receipt', '查看回执', e.id)}${button(testMode ? 'edit-test-entry' : 'edit-history', '编辑', e.id, false, testMode && e.type === 'reversal')}${button(testMode ? 'delete-test-entry' : 'delete-history', '删除', e.id)}</div></div>`;
   }
   function receiptText(db) {
     if (!receiptEntryId) return `请选择一笔资金操作生成客户回执。`;
@@ -302,16 +326,16 @@
   function customerDialog(code = '', edit = false) {
     const c = read().customers.find(c => c.code === code);
     if (!edit) {
-      dialog('新增客户及初始资金', `${fundSource(true)}${field('code','客户编码（C＋6位数字）','text',code || query,true,`pattern="C[0-9]{6}" maxlength="7" ${code?'readonly':''}`)}${moneyField('amount','初始资金金额（元）')}${field('date','业务日期','date',today())}${field('name','名称或备注（选填）','text','',false,'maxlength="120"')}<p class="reserve-span-full reserve-source-notice" data-reserve-source-notice></p><div class="reserve-confirm reserve-span-full" data-reserve-confirm></div><p class="reserve-span-full" data-reserve-existing hidden>${button('existing-customer','进入已有账户')}</p>`, '核对并保存', {type:'opening',token:C.uid(),expected:localStorage.getItem(activeKey()),space:activeKey()});
+      dialog('新增客户及初始资金', `${fundSource(true)}${fundingField()}${crmField()}${field('code','客户编码（C＋6位数字）','text',code || query,true,`pattern="C[0-9]{6}" maxlength="7" ${code?'readonly':''}`)}${moneyField('amount','初始资金金额（元）')}${field('date','业务日期','date',today())}${field('name','名称或备注（选填）','text','',false,'maxlength="120"')}<p class="reserve-span-full reserve-source-notice" data-reserve-source-notice></p><div class="reserve-confirm reserve-span-full" data-reserve-confirm></div><p class="reserve-span-full" data-reserve-existing hidden>${button('existing-customer','进入已有账户')}</p>`, '核对并保存', {type:'opening',token:C.uid(),expected:localStorage.getItem(activeKey()),space:activeKey()});
       syncPreview(); return;
     }
-    dialog(edit ? '编辑客户资料' : '新增备用金客户', `${field('code', '客户编码（C＋6位数字）', 'text', code || query, true, `pattern="C[0-9]{6}" maxlength="7" ${edit || code ? 'readonly' : ''}`)}${field('name', '名称或备注', 'text', c?.name || '', false, 'maxlength="120"')}${field('initialDate', '初始预存日期（可留空，由首笔预存自动填写）', 'date', c?.initialDate || '', false)}<label>账户状态<select name="status"><option value="active">正常</option><option value="paused"${c?.status === 'paused' ? ' selected' : ''}>暂停</option></select></label>`, '保存客户', { type: 'customer', edit, space: activeKey() });
+    dialog(edit ? '编辑客户资料' : '新增备用金客户', `${field('code', '客户编码（C＋6位数字）', 'text', code || query, true, `pattern="C[0-9]{6}" maxlength="7" ${edit || code ? 'readonly' : ''}`)}${field('name', '名称或备注', 'text', c?.name || '', false, 'maxlength="120"')}${fundingField(c?.fundingNote)}${field('initialDate', '初始预存日期（可留空，由首笔预存自动填写）', 'date', c?.initialDate || '', false)}<label>账户状态<select name="status"><option value="active">正常</option><option value="paused"${c?.status === 'paused' ? ' selected' : ''}>暂停</option></select></label>`, '保存客户', { type: 'customer', edit, expected:localStorage.getItem(activeKey()), space: activeKey() });
   }
   function fundSource(initial = false) {
     return `<label class="reserve-span-full">资金来源<select name="source" data-reserve-source><option value="deposit">${initial?'初始预存':'追加预存'}</option><option value="transfer">历史余额转入</option></select></label>`;
   }
   function openingValues(data,ctx) {
-    return {code:data.code,name:data.name,source:data.source,amount:C.cents(data.amount),date:data.date,token:ctx.token};
+    return {fundingNote:data.fundingNote,crmStatus:data.crmStatus,code:data.code,name:data.name,source:data.source,amount:C.cents(data.amount),date:data.date,token:ctx.token};
   }
   function confirmTransfer(db,op) {
     return !C.transferDuplicates(db,op).length || confirm('该客户已有相同日期、金额及来源的历史余额转入。请核对原 CRM，确认不是重复登记，仍要继续转入？');
@@ -335,12 +359,12 @@
     } else {
       body += moneyField('amount', type === 'deposit' ? '转入金额（元）' : '余额退回金额（元）');
     }
-    body += (type==='debit'?field('date','业务日期','date',today()):field('date', '业务发生日期', 'date', today())) + (type === 'refund' ? `<label>退款原因<input name="reason" list="reserveReasons" required maxlength="200"></label><datalist id="reserveReasons">${['账号触发风控', 'On hold', '账号封禁', '充值失败', '套餐异常', 'KYC 验证失败', '其他自定义原因'].map(r => `<option value="${r}">`).join('')}</datalist>` : '') + noteField() + (type==='debit'?'<p class="reserve-muted reserve-span-full" data-reserve-price-hint></p>':'') + (type === 'deposit' ? '<p class="reserve-span-full reserve-source-notice" data-reserve-source-notice></p>' : '') + `<div class="reserve-confirm reserve-span-full" data-reserve-confirm></div>`;
+    body += (type==='debit'?field('date','业务日期','date',today()):field('date', '业务发生日期', 'date', today())) + (type === 'refund' ? `<label>退款原因<input name="reason" list="reserveReasons" required maxlength="200"></label><datalist id="reserveReasons">${['账号触发风控', 'On hold', '账号封禁', '充值失败', '套餐异常', 'KYC 验证失败', '其他自定义原因'].map(r => `<option value="${r}">`).join('')}</datalist>` : '') + (type!=='reversal'?crmField():'') + noteField() + (type==='debit'?'<p class="reserve-muted reserve-span-full" data-reserve-price-hint></p>':'') + (type === 'deposit' ? '<p class="reserve-span-full reserve-source-notice" data-reserve-source-notice></p>' : '') + `<div class="reserve-confirm reserve-span-full" data-reserve-confirm></div>`;
     dialog(type === 'debit' ? '套餐扣款' : type === 'deposit' ? '资金转入' : C.TYPES[type] || '新增预存', body, '核对并保存', context); syncPreview();
   }
   function collect(form) {
     const ctx = $('#reserveDialog').reserveContext, f = new FormData(form);
-    const op = { ...ctx, date: f.get('date'), note: f.get('note') || '', reason: f.get('reason') || '', channel: f.get('channel') || (ctx.type === 'withdrawal' ? '未记录' : '') };
+    const op = { ...ctx, ...(ctx.type!=='reversal'?{crmStatus:C.crmChoice(f.get('crmStatus'))}:{}), date: f.get('date'), note: f.get('note') || '', reason: f.get('reason') || '', channel: f.get('channel') || (ctx.type === 'withdrawal' ? '未记录' : '') };
     if (ctx.type === 'deposit' && f.get('source') && !['deposit','transfer'].includes(f.get('source'))) throw new Error('请选择有效资金来源');
     if (ctx.type === 'deposit' && f.get('source') === 'transfer') { op.type='transfer'; op.channel='原 CRM 历史余额'; }
     if (ctx.type === 'debit') {
@@ -376,10 +400,10 @@
   function workbook(scope) {
     const db = read(); if (scope === 'customer' && !db.customers.some(c => c.code === selected)) throw new Error('请先选择已建立备用金账户的客户');
     const wb = XLSX.utils.book_new();
-    const balances = db.customers.filter(c => scope !== 'customer' || c.code === selected).map(c => { const s = C.summary(db, c.code); return { 客户编码: c.code, 客户名称备注: c.name, 账户状态: c.status === 'active' ? '正常' : '暂停', 累计预存: s.deposit / 100, 累计历史转入: s.transfer / 100, 累计套餐扣款: s.debit / 100, 累计售后退款: s.refund / 100, 实际净消费: s.net / 100, 累计余额退回: s.withdrawal / 100, 当前余额: s.balance / 100, 初始预存日期: c.initialDate, 创建时间: c.createdAt, 最近操作时间: c.updatedAt }; });
+    const balances = db.customers.filter(c => scope !== 'customer' || c.code === selected).map(c => { const s = C.summary(db, c.code); return { 客户编码: c.code, 客户名称备注: c.name, 资金说明:c.fundingNote || '未设置', 账户状态: c.status === 'active' ? '正常' : '暂停', 累计预存: s.deposit / 100, 累计历史转入: s.transfer / 100, 累计套餐扣款: s.debit / 100, 累计售后退款: s.refund / 100, 实际净消费: s.net / 100, 累计余额退回: s.withdrawal / 100, 当前余额: s.balance / 100, 初始预存日期: c.initialDate, 创建时间: c.createdAt, 最近操作时间: c.updatedAt }; });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(balances), '账户汇总');
     if (scope !== 'balances') {
-      const entries = db.entries.filter(e => scope !== 'customer' || e.code === selected).map(e => { const original = db.entries.find(o => o.id === e.originalId); return { 客户编码: e.code, 业务日期: e.date, 流水编号: e.id, 类型: C.label(e), 产品: e.product || original?.product || '', 套餐: e.package || original?.package || '', 套餐周期:C.cycleOf(e), 对应账号:e.serviceAccount || '', 服务周期: e.period || original?.period || '', 数量: e.quantity || '', 资金变动: C.delta(e) / 100, 变动前余额: e.before / 100, 变动后余额: e.after / 100, 退款状态: status(db, e), 关联原订单: e.originalId, 备注: e.note, 原因: e.reason, 渠道: e.channel, 创建时间: e.createdAt, 批次编号: e.batchId }; });
+      const entries = db.entries.filter(e => scope !== 'customer' || e.code === selected).map(e => { const original = db.entries.find(o => o.id === e.originalId); return { 客户编码: e.code, 资金说明:db.customers.find(c=>c.code===e.code)?.fundingNote || '未设置', CRM状态:C.crmLabel(e), CRM完成时间:e.crmCompletedAt || '', 业务日期: e.date, 流水编号: e.id, 类型: C.label(e), 产品: e.product || original?.product || '', 套餐: e.package || original?.package || '', 套餐周期:C.cycleOf(e), 对应账号:e.serviceAccount || '', 服务周期: e.period || original?.period || '', 数量: e.quantity || '', 资金变动: C.delta(e) / 100, 变动前余额: e.before / 100, 变动后余额: e.after / 100, 退款状态: status(db, e), 关联原订单: e.originalId, 备注: e.note, 原因: e.reason, 渠道: e.channel, 创建时间: e.createdAt, 批次编号: e.batchId }; });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entries), '资金流水');
     }
     XLSX.writeFile(wb, `${testMode ? "测试数据-" : ""}客户备用金-${scope === 'customer' ? selected : scope}-${today()}.xlsx`);
@@ -389,6 +413,9 @@
     dialog('维护产品与套餐', '<p>每行一个套餐：产品名称 | 套餐档位 | 套餐周期（月付、季付、半年付、年付） | 参考价（元）。每个周期独立一行；旧版不明周期配置可原样保留，不会自动匹配。不预设业务价格；配置修改不影响历史扣款。</p><textarea name="catalog" rows="12" aria-label="套餐配置">' + esc(db.catalog.map(c => [c.product, c.package, C.cycleOf(c)||c.period, (c.price / 100).toFixed(2)].join(' | ')).join('\n')) + '</textarea>', '保存配置', { type: 'catalog', expected: localStorage.getItem(activeKey()), space: activeKey() });
   }
   async function action(name, value, el) {
+    if (name === 'crm-edit') return crmDialog(value);
+    if (name === 'crm-complete') return completeCRM(value);
+    if (name === 'crm-history') return crmHistory(value);
     if (name === 'close') return close();
     if (name === 'open-receipts') { receiptEntryId=''; receiptDialog(); return; }
     if (name === 'maintenance') return maintenanceDialog();
@@ -470,7 +497,9 @@
       if (ctx.space && ctx.space !== activeKey()) throw new Error('数据空间已切换，请重新打开操作窗口');
       if (submit.disabled || busy) return; submit.disabled = true;
       let savedReceipt='';
-      if (ctx.type === 'opening') {
+      if(ctx.type === 'crm-edit') {
+        await commitActive(db=>H.setCRM(db,ctx.originalId,data.crmStatus),ctx.expected);
+      } else if (ctx.type === 'opening') {
         const values=openingValues(data,ctx);
         const saved=await commitActive(db=>C.openAccount(db,values),ctx.expected);
         selectCustomer(String(data.code).trim().toUpperCase());
@@ -482,7 +511,7 @@
         await commitActive(db=>H.edit(db,ctx.originalId,values),ctx.expected); receiptEntryId=''; receiptOpen=false;
       }
       else if (ctx.type === 'test-edit') { requireTestMode(); await commitActive(db => T.edit(db, ctx.originalId, { ...data, amount: C.cents(data.amount) }), ctx.expected); receiptEntryId = ''; receiptOpen = false; }
-      else if (ctx.type === 'customer') { await commitActive(db => C.customer(db, { ...data, edit: ctx.edit })); selected = data.code; query = ''; receiptKind = 'operation'; receiptEntryId = ''; receiptOrderId = ''; receiptWorkspace = false; receiptOpen = false; filters = {}; searchVisible = false; searchSubmitted = false; rememberCustomer(data.code); }
+      else if (ctx.type === 'customer') { await commitActive(db => C.customer(db, { ...data, edit: ctx.edit }),ctx.expected); selected = data.code; query = ''; receiptKind = 'operation'; receiptEntryId = ''; receiptOrderId = ''; receiptWorkspace = false; receiptOpen = false; filters = {}; searchVisible = false; searchSubmitted = false; rememberCustomer(data.code); }
       else if (ctx.type === 'catalog') {
         const current=read().catalog;
         const rows = data.catalog.split('\n').filter(x => x.trim()).map((line, index) => {
@@ -501,7 +530,7 @@
         const saved = await saveOperation(op, ctx.expected);
         selected = ctx.code; receiptOrderId = ''; chooseReceipt(saved.db, saved.entries[0].id); savedReceipt=saved.entries[0].id;
       }
-      close(); render(); if(savedReceipt) receiptDialog(savedReceipt); notify(['opening','customer', 'catalog', 'test-edit', 'history-edit'].includes(ctx.type) ? '已保存' : '已保存，可点击客户回执查看本次记录');
+      close(); render(); if(savedReceipt) receiptDialog(savedReceipt); notify(['crm-edit','opening','customer', 'catalog', 'test-edit', 'history-edit'].includes(ctx.type) ? '已保存' : '已保存，可点击客户回执查看本次记录');
     } catch (error) { const target = $('#reserveDialog .reserve-error'); if (target) { target.textContent = error.message; const submit = $('#reserveDialog button[type="submit"]'); if (submit) submit.disabled = false; } else alert(error.message); }
   });
   document.addEventListener('input', event => {

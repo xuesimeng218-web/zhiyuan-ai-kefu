@@ -11,7 +11,7 @@
     for (const key of ['before','after']) if (!Number.isSafeInteger(e[key]) || e[key] < 0) fail('回收站原始余额快照无效');
     if (e.type === 'debit' && (!['product','package'].every(k => typeof e[k] === 'string' && e[k].trim() && e[k].length <= 120) || !Number.isSafeInteger(e.quantity) || e.quantity < 1 || e.quantity > 100000)) fail('回收站套餐资料无效');
     if(e.period !== undefined && (typeof e.period !== 'string' || e.period.length>120)) fail('回收站服务周期无效');
-    C.validateService(e);
+    C.validateService(e); C.validateCRM(e);
     if (e.type === 'deposit' && typeof e.initial !== 'boolean') fail('回收站预存类型无效');
     if (e.type === 'withdrawal' && !e.channel.trim()) fail('回收站退款渠道缺失');
     if (['refund','reversal'].includes(e.type) && (!e.originalId || !e.reason.trim())) fail('回收站关联或原因缺失');
@@ -28,6 +28,7 @@
         archivedShape(e, codes); if (e.code !== bin.code || ids.has(e.id)) fail('回收站与有效流水重复或客户不一致'); ids.add(e.id);
       }
     }
+    C.validateCRMGroups([...db.entries,...(db.recycleBin||[]).flatMap(bin=>bin.entries)]);
     const allEntries=new Map([...db.entries,...(db.recycleBin||[]).flatMap(bin=>bin.entries)].map(e=>[e.id,e]));
     for (const bin of db.recycleBin || []) for (const e of bin.entries) if (['refund','reversal'].includes(e.type)) {
       const original=allEntries.get(e.originalId);
@@ -44,7 +45,7 @@
       const changeIds = new Set();
       for (const change of db.historyChanges) {
         if (!change || typeof change.id !== 'string' || !change.id || change.id.length>100 || changeIds.has(change.id) || !codes.has(change.code) || !validTime(change.at) || typeof change.action!=='string' || !change.action || change.action.length>100 || !Array.isArray(change.before)) fail('修改前记录不完整');
-        changeIds.add(change.id); change.before.forEach(e => archivedShape(e, codes));
+        changeIds.add(change.id); change.before.forEach(e => archivedShape(e, codes)); C.validateCRMGroups(change.before);
       }
     }
     return db;
@@ -70,6 +71,18 @@
     return validate(db);
   }
   function log(db, code, action, detail) { db.logs.push({ id:C.uid(), at:now(), action, code, detail:JSON.stringify(detail).slice(0,3000) }); }
+  function setCRM(db, id, status, complete = false) {
+    const next=prepare(db), entry=next.entries.find(e=>e.id===id);
+    if(!entry || entry.type==='reversal') fail('请选择原资金业务操作');
+    if(complete ? status!=='completed' || entry.crmStatus!=='pending' : !['pending','not_required'].includes(status)) fail('请先设为待录入，再明确标记已录入 CRM');
+    const rows=C.receiptEntries(next,entry.code,id);
+    if(rows.every(e=>e.crmStatus===status)) return db;
+    const before=clone(rows), at=now();
+    for(const e of rows) { e.crmStatus=status; delete e.crmCompletedAt; if(complete) e.crmCompletedAt=at; }
+    next.historyChanges.push({id:C.uid(),at,code:entry.code,action:'修改 CRM 状态',before});
+    log(next,entry.code,'修改 CRM 状态',{token:entry.token,batchId:entry.batchId,type:entry.type,before:C.crmLabel(before[0]),after:C.crmLabel(rows[0]),at});
+    return validate(next);
+  }
   function edit(db, id, values) {
     const next = prepare(db), e = next.entries.find(row => row.id === id); if (!e) fail('流水不存在');
     const before = clone(next.entries.filter(row=>row.code===e.code && ((row.batchId===e.batchId && row.token===e.token) || (row.type==='reversal' && row.originalId===e.id))));
@@ -129,6 +142,6 @@
     next.entryOrder=mergeOrder(order(db),order(imported)); const rank=new Map(next.entryOrder.map((id,i)=>[id,i]));
     next.entries.sort((a,b)=>rank.get(a.id)-rank.get(b.id)); return validate(next);
   }
-  root.ReserveHistory = { validate, edit, deletion, remove, restore, purge, merge, rebuild };
+  root.ReserveHistory = { validate, setCRM, edit, deletion, remove, restore, purge, merge, rebuild };
   if(typeof module!=='undefined' && module.exports) module.exports=root.ReserveHistory;
 })(globalThis);

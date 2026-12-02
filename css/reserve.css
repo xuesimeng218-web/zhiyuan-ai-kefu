@@ -266,3 +266,13 @@ input[data-reserve-date] { cursor: pointer; }
 /* Keep per-order account identifiers inside the existing history column. */
 .reserve-service-account { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; display:block; }
 .reserve-entry-columns > [data-label="产品及套餐"] { min-width:0; overflow-wrap:anywhere; }
+
+/* V8: customer metadata and per-operation CRM controls stay compact. */
+.reserve-customer-identity { min-width:0; display:flex; flex-direction:column; gap:3px; }
+.reserve-customer-identity small { color:#718297; font-size:12px; font-weight:normal; }
+.reserve-customer-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.reserve-row-actions { flex-wrap:wrap; }
+.reserve-crm-actions { flex-basis:100%; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:3px; }
+.reserve-crm-status { font-size:12px; color:#60758c; }
+.reserve-crm-actions .btn { min-height:24px; padding:3px 5px; font-size:11px; }
+@media(max-width:900px) { .reserve-crm-actions { justify-content:flex-start; } }
