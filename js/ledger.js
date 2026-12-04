@@ -12,7 +12,7 @@
   const CUSTOMER_CODE_PATTERN = /^C\d{6}$/;
   const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
   const TIME_PATTERN = /^\d{2}:\d{2}$/;
-  const VIEWS = new Set(["overview", "manual", "import", "data", "expenses", "income"]);
+  const VIEWS = new Set(["overview", "alipay", "manual", "import", "data", "expenses", "income"]);
   const EXPENSE_CATEGORIES = new Set(["第三方代充", "其他支出"]);
   const INVOICE_ELIGIBILITY = new Set(["unknown", "available", "unavailable"]);
   const INVOICE_STATUS = new Set(["unissued", "issued", "not_applicable"]);
@@ -786,8 +786,9 @@
   function render() {
     const main = $("#main");
     if (!main) return;
-    const renderers = { overview: renderOverview, manual: renderManual, import: renderImport, data: renderData, expenses: renderExpenses, income: renderIncome };
+    const renderers = { alipay: () => globalThis.AlipayReceipts.render(), overview: renderOverview, manual: renderManual, import: renderImport, data: renderData, expenses: renderExpenses, income: renderIncome };
     main.innerHTML = (renderers[state.view] || renderOverview)();
+    if (state.view === "data") main.insertAdjacentHTML("beforeend", globalThis.AlipayReceipts?.dataTools() || "");
     const navView = ["expenses", "income"].includes(state.view) && state.filters[state.view].source === "manual" ? "manual" : ["expenses", "income"].includes(state.view) ? "overview" : state.view;
     document.querySelectorAll("[data-ledger-view]").forEach((button) => button.classList.toggle("on", button.dataset.ledgerView === navView));
   }
